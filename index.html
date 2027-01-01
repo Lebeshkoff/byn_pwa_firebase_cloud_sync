@@ -40,7 +40,7 @@
   </script>
 
   <style>
-    * {
+    *, *::before, *::after {
       -webkit-tap-highlight-color: transparent;
       box-sizing: border-box;
     }
@@ -58,60 +58,72 @@
       border: 1px solid rgba(148, 163, 184, 0.14);
       box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
     }
+    .safe-top-pad {
+      padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+    }
     .safe-bottom {
-      padding-bottom: calc(env(safe-area-inset-bottom, 12px) + 78px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 12px) + 86px);
     }
     .nav-blur {
-      background: rgba(9, 13, 22, 0.84);
+      background: rgba(9, 13, 22, 0.88);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border-top: 1px solid rgba(148, 163, 184, 0.14);
     }
     .sheet-backdrop {
-      background: rgba(2, 6, 23, 0.72);
+      background: rgba(2, 6, 23, 0.74);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
     }
     .tabular-nums {
       font-variant-numeric: tabular-nums;
     }
-    /* Скрываем скроллбары на мобильном */
+    /* Фикс нативного input[type="date"] на iOS Safari / Dynamic Island */
+    .ios-date-input {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      -webkit-appearance: none;
+      appearance: none;
+      min-height: 44px;
+    }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
 <body class="bg-bg text-slate-50 antialiased selection:bg-blue-500/30">
-  <!-- Тост-уведомление (вместо alert) -->
-  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 -translate-y-3 w-[92%] max-w-md">
+  <!-- Тост-уведомление с учётом Dynamic Island -->
+  <div id="toast" class="fixed left-1/2 -translate-x-1/2 z-[70] pointer-events-none opacity-0 transition-all duration-300 -translate-y-3 w-[92%] max-w-md" style="top: calc(env(safe-area-inset-top, 0px) + 10px);">
     <div id="toastBox" class="rounded-2xl px-4 py-3 text-sm font-medium text-white bg-emerald-600/95 shadow-xl border border-white/15 text-center"></div>
   </div>
 
   <!-- Основной контейнер -->
-  <div class="mx-auto w-full max-w-md min-h-screen flex flex-col safe-bottom px-4 pt-4">
+  <div class="mx-auto w-full max-w-md min-h-screen flex flex-col safe-bottom px-4 safe-top-pad">
     <!-- Шапка -->
-    <header class="flex items-center justify-between mb-4">
-      <div>
+    <header class="flex items-center justify-between gap-2 mb-3">
+      <div class="min-w-0">
         <div class="flex items-center gap-2">
-          <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">BYN · База 30/360</span>
+          <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0"></span>
+          <span id="headerMeta" class="text-xs font-semibold uppercase tracking-wider text-slate-400 truncate">BYN · База 30/360</span>
         </div>
-        <h1 class="text-xl font-bold tracking-tight mt-0.5">Кредитный трекер</h1>
+        <h1 class="text-xl font-bold tracking-tight mt-0.5 truncate">Кредитный трекер</h1>
       </div>
-      <button id="btnQuickReset" type="button" class="rounded-xl px-3 py-2 text-xs font-medium bg-slate-800/80 hover:bg-slate-700/80 active:scale-95 text-slate-200 border border-slate-700/70 transition">
+      <button id="btnQuickReset" type="button" class="rounded-xl px-3 py-2 text-xs font-medium bg-slate-800/80 hover:bg-slate-700/80 active:scale-95 text-slate-200 border border-slate-700/70 transition shrink-0">
         Сбросить к факту
       </button>
     </header>
 
-    <!-- Компактный статус облака (всегда видно, клик открывает модалку «Облако и бекап») -->
+    <!-- Компактный статус GitHub Gist / Локального режима -->
     <button id="btnOpenCloud" type="button" class="w-full mb-3 glass-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition">
       <div class="flex items-center gap-2.5 min-w-0">
         <span id="cloudDot" class="h-2.5 w-2.5 rounded-full bg-slate-500 shrink-0"></span>
         <div class="min-w-0">
-          <p id="cloudStatusLabel" class="text-xs font-semibold text-slate-200 truncate">Локально · Firebase не задан</p>
-          <p id="cloudSubLabel" class="text-[11px] text-slate-400 truncate">Нажми для входа, синка и бекапа</p>
+          <p id="cloudStatusLabel" class="text-xs font-semibold text-slate-200 truncate">Локально · Gist не настроен</p>
+          <p id="cloudSubLabel" class="text-[11px] text-slate-400 truncate">Нажми для настройки GitHub Gist и бекапа</p>
         </div>
       </div>
-      <span class="text-xs font-semibold text-blue-400 shrink-0">Облако →</span>
+      <span class="text-xs font-semibold text-blue-400 shrink-0">Gist →</span>
     </button>
 
     <!-- ВКЛАДКА 1: ГЛАВНЫЙ -->
@@ -119,19 +131,19 @@
       <!-- Карточка остатка долга -->
       <section class="glass-card rounded-3xl p-5">
         <div class="flex items-start justify-between gap-2">
-          <div>
+          <div class="min-w-0">
             <p class="text-xs font-medium text-slate-400">Остаток основного долга</p>
             <p id="kpiPrincipal" class="text-3xl font-extrabold tracking-tight tabular-nums mt-1">66 999,98 BYN</p>
           </div>
-          <span id="kpiPhaseBadge" class="rounded-full px-2.5 py-1 text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-400/25 whitespace-nowrap">
-            Грейс 9,25%
+          <span id="kpiPhaseBadge" class="rounded-full px-2.5 py-1 text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-400/25 whitespace-nowrap shrink-0">
+            Период 1
           </span>
         </div>
 
         <!-- Прогресс-бар -->
         <div class="mt-4">
           <div class="flex items-center justify-between text-xs mb-1.5">
-            <span class="text-slate-400">Погашено от 100 000,00</span>
+            <span id="kpiProgressLabel" class="text-slate-400">Погашено от 100 000,00</span>
             <span id="kpiProgressPct" class="font-semibold text-emerald-400 tabular-nums">33,0%</span>
           </div>
           <div class="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden">
@@ -151,11 +163,11 @@
         </div>
       </section>
 
-      <!-- Прогноз процентов на следующий месяц + аннуитет -->
+      <!-- Прогноз процентов на следующий месяц + платёж по плану -->
       <section class="glass-card rounded-3xl p-5">
         <div class="flex items-center justify-between mb-2">
           <p class="text-xs font-semibold uppercase tracking-wider text-amber-300/90">Прогноз процентов (30/360)</p>
-          <span id="nextDueDate" class="text-xs text-slate-400 tabular-nums">к оплате 01.02.2027</span>
+          <span id="nextDueDate" class="text-xs text-slate-400 tabular-nums">текущая ставка</span>
         </div>
 
         <div class="flex items-baseline justify-between gap-2">
@@ -167,14 +179,14 @@
           Расчёт по правилам 30/360: 31-е число не участвует, досрочка уменьшает базу со следующего дня.
         </p>
 
-        <div class="mt-3.5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between">
+        <div class="mt-3.5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between gap-2">
           <div>
-            <p class="text-[11px] text-slate-400">Аннуитет с 01.10.2027 (13,90%)</p>
-            <p id="annuityForecast" class="text-base font-bold text-blue-300 tabular-nums mt-0.5">0,00 BYN/мес</p>
+            <p id="nextPlanPaymentLabel" class="text-[11px] text-slate-400">Обязательный платёж (мес. 5)</p>
+            <p id="nextPlanPaymentVal" class="text-base font-bold text-blue-300 tabular-nums mt-0.5">0,00 BYN/мес</p>
           </div>
           <div class="text-right">
-            <p class="text-[11px] text-slate-400">Базовый (без досрочек)</p>
-            <p class="text-xs font-medium text-slate-400 tabular-nums mt-0.5">1 248,72 BYN/мес</p>
+            <p class="text-[11px] text-slate-400">Режим графика</p>
+            <p id="paymentTypeLabel" class="text-xs font-medium text-slate-300 mt-0.5">Аннуитет</p>
           </div>
         </div>
       </section>
@@ -185,85 +197,90 @@
         <span>Внести платёж</span>
       </button>
 
-      <!-- Комбинированный график Chart.js -->
-      <section class="glass-card rounded-3xl p-4">
-        <div class="flex items-center justify-between mb-2">
+      <!-- Комбинированный график Chart.js с масштабированием -->
+      <section class="glass-card rounded-3xl p-4 space-y-3">
+        <div class="flex items-start justify-between gap-2">
           <div>
-            <h2 class="text-sm font-bold">Платежи и проценты (60 мес.)</h2>
-            <p class="text-[11px] text-slate-400">Прогноз досрочек по WMA</p>
+            <h2 id="chartTitle" class="text-sm font-bold">Платежи и проценты</h2>
+            <p class="text-[11px] text-slate-400">С учётом плана досрочных погашений</p>
           </div>
-          <span id="wmaPayoffBadge" class="rounded-lg px-2 py-1 text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+          <span id="planPayoffBadge" class="rounded-lg px-2 py-1 text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 whitespace-nowrap shrink-0">
             Закрытие: —
           </span>
         </div>
-        <div class="relative w-full h-64">
-          <canvas id="mainChart"></canvas>
+
+        <!-- Панель диапазона и масштаба -->
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="inline-flex rounded-xl bg-slate-900/90 p-0.5 border border-slate-800">
+            <button type="button" data-range="12" class="chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 transition">12м</button>
+            <button type="button" data-range="24" class="chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 transition">24м</button>
+            <button type="button" data-range="60" class="chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition">60м</button>
+            <button type="button" data-range="all" class="chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 transition">Весь</button>
+          </div>
+
+          <div class="inline-flex items-center gap-1">
+            <button id="btnZoomOut" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700" title="Уменьшить">−</button>
+            <span id="zoomLabel" class="text-[11px] text-slate-400 tabular-nums w-11 text-center">100%</span>
+            <button id="btnZoomIn" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700" title="Увеличить">+</button>
+            <button id="btnZoomReset" type="button" class="px-2 h-7 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700">1x</button>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 mt-3 text-[11px] text-slate-300">
+
+        <div id="chartScrollWrap" class="relative w-full overflow-x-auto no-scrollbar rounded-xl">
+          <div id="chartInner" class="relative h-64 min-w-full">
+            <canvas id="mainChart"></canvas>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300">
           <span class="inline-flex items-center gap-1.5">
-            <span class="h-2.5 w-2.5 rounded-sm bg-blue-500"></span> Обязательный минимум
+            <span class="h-2.5 w-2.5 rounded-sm bg-blue-500"></span> Обязательный платёж
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="h-0.5 w-3.5 bg-amber-400 rounded"></span> Проценты
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <span class="h-0.5 w-3.5 bg-red-500 rounded"></span> Итого с досрочками (WMA)
+            <span class="h-0.5 w-3.5 bg-red-500 rounded"></span> Итого с планом досрочек
           </span>
         </div>
       </section>
     </main>
 
-    <!-- ВКЛАДКА 2: ДЕТАЛИ И WMA -->
-    <section id="tab-wma" class="hidden space-y-4">
-      <section class="glass-card rounded-3xl p-5">
-        <div class="flex items-center justify-between mb-3">
+    <!-- ВКЛАДКА 2: ДЕТАЛИ (ПЛАН ДОСРОЧНЫХ ПОГАШЕНИЙ + СРАВНЕНИЕ + JSON) -->
+    <section id="tab-details" class="hidden space-y-4">
+      <section class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="text-base font-bold">Веса WMA (последние 3 мес.)</h2>
-            <p class="text-xs text-slate-400">Последний месяц имеет больший вклад</p>
+            <h2 class="text-base font-bold">План досрочных погашений</h2>
+            <p class="text-xs text-slate-400">Периоды или разовые досрочки поверх факта</p>
           </div>
-          <button id="btnNormWeights" type="button" class="text-xs font-semibold text-blue-400 hover:text-blue-300">
-            Нормализовать
+          <button id="btnAddPlanRule" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition">
+            + Добавить
           </button>
         </div>
 
-        <div class="grid grid-cols-3 gap-2.5">
-          <div class="bg-slate-900/80 rounded-2xl p-3 border border-slate-800">
-            <label for="wMonth1" class="block text-[11px] text-slate-400 mb-1">M-2 (окт)</label>
-            <input id="wMonth1" type="number" step="1" min="0" max="100" value="20" class="w-full bg-transparent text-lg font-bold tabular-nums text-white focus:outline-none" />
-            <span class="text-[10px] text-slate-500">%</span>
-          </div>
-          <div class="bg-slate-900/80 rounded-2xl p-3 border border-slate-800">
-            <label for="wMonth2" class="block text-[11px] text-slate-400 mb-1">M-1 (ноя)</label>
-            <input id="wMonth2" type="number" step="1" min="0" max="100" value="30" class="w-full bg-transparent text-lg font-bold tabular-nums text-white focus:outline-none" />
-            <span class="text-[10px] text-slate-500">%</span>
-          </div>
-          <div class="bg-slate-900/80 rounded-2xl p-3 border border-slate-800">
-            <label for="wMonth3" class="block text-[11px] text-slate-400 mb-1">M0 (дек)</label>
-            <input id="wMonth3" type="number" step="1" min="0" max="100" value="50" class="w-full bg-transparent text-lg font-bold tabular-nums text-white focus:outline-none" />
-            <span class="text-[10px] text-slate-500">%</span>
-          </div>
-        </div>
+        <div id="prepayPlanList" class="space-y-2.5"></div>
 
-        <div class="mt-4 p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between">
+        <div class="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between">
           <div>
-            <p class="text-xs text-blue-200">Прогнозная досрочка WMA</p>
-            <p id="wmaMonthsSummary" class="text-[11px] text-slate-400 mt-0.5">По данным последних 3 месяцев</p>
+            <p class="text-xs text-blue-200">Плановая досрочка в след. месяце</p>
+            <p id="planNextMonthHint" class="text-[11px] text-slate-400 mt-0.5">Учитываются активные правила плана</p>
           </div>
-          <p id="wmaForecastVal" class="text-lg font-extrabold text-blue-300 tabular-nums">0,00 BYN</p>
+          <p id="planNextMonthVal" class="text-lg font-extrabold text-blue-300 tabular-nums">0,00 BYN</p>
         </div>
       </section>
 
       <!-- Сравнение сценариев -->
       <section class="glass-card rounded-3xl p-5 space-y-3">
-        <h2 class="text-base font-bold">Сравнение: без досрочек vs WMA</h2>
+        <h2 class="text-base font-bold">Сравнение: без досрочек vs План</h2>
 
         <div class="flex items-center justify-between py-2 border-b border-slate-800/80 text-sm">
-          <span class="text-slate-400">Переплата без будущих досрочек</span>
+          <span class="text-slate-400">Проценты без плановых досрочек</span>
           <span id="cmpNoPrepayInt" class="font-semibold tabular-nums text-slate-200">—</span>
         </div>
         <div class="flex items-center justify-between py-2 border-b border-slate-800/80 text-sm">
-          <span class="text-slate-400">Переплата по сценарию WMA</span>
-          <span id="cmpWmaInt" class="font-semibold tabular-nums text-amber-300">—</span>
+          <span class="text-slate-400">Проценты по плану досрочек</span>
+          <span id="cmpPlanInt" class="font-semibold tabular-nums text-amber-300">—</span>
         </div>
         <div class="flex items-center justify-between py-2 border-b border-slate-800/80 text-sm">
           <span class="text-slate-400">Экономия на процентах</span>
@@ -275,20 +292,14 @@
         </div>
       </section>
 
-      <!-- Экспорт для Google Таблицы -->
+      <!-- Экспорт и импорт JSON -->
       <section class="glass-card rounded-3xl p-5 space-y-3">
-        <h2 class="text-base font-bold">Экспорт и бекап данных</h2>
+        <h2 class="text-base font-bold">Резервная копия JSON</h2>
         <p class="text-xs text-slate-400">
-          Копируй последнюю строку в TSV для Google Таблицы, скачивай CSV или делай полный JSON-бекап.
+          Полный бекап включает операции, условия кредита, ставки по периодам и план досрочных погашений.
         </p>
         <div class="grid grid-cols-2 gap-2.5">
-          <button id="btnCopyRow" type="button" class="rounded-2xl py-3 px-4 text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 transition">
-            Копировать TSV
-          </button>
-          <button id="btnExportCsv" type="button" class="rounded-2xl py-3 px-4 text-sm font-semibold bg-emerald-600/90 hover:bg-emerald-500 active:scale-95 text-white transition">
-            Скачать CSV
-          </button>
-          <button id="btnExportJson" type="button" class="rounded-2xl py-3 px-4 text-sm font-semibold bg-indigo-600/80 hover:bg-indigo-500 active:scale-95 text-white transition">
+          <button id="btnExportJson" type="button" class="rounded-2xl py-3 px-4 text-sm font-semibold bg-indigo-600/90 hover:bg-indigo-500 active:scale-95 text-white transition">
             Экспорт JSON
           </button>
           <button id="btnImportJsonTrigger" type="button" class="rounded-2xl py-3 px-4 text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 transition">
@@ -299,11 +310,74 @@
       </section>
     </section>
 
-    <!-- ВКЛАДКА 3: ИСТОРИЯ -->
+    <!-- ВКЛАДКА 3: УСЛОВИЯ КРЕДИТА -->
+    <section id="tab-terms" class="hidden space-y-4">
+      <section class="glass-card rounded-3xl p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-bold">Параметры договора</h2>
+          <p class="text-xs text-slate-400">Сохраняются локально и автосинхронизируются в Gist</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="min-w-0">
+            <label for="termPrincipal" class="block text-xs text-slate-400 mb-1">Сумма кредита (BYN)</label>
+            <input id="termPrincipal" type="number" step="0.01" min="1" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold tabular-nums text-white focus:outline-none focus:border-blue-500" />
+          </div>
+          <div class="min-w-0">
+            <label for="termMonths" class="block text-xs text-slate-400 mb-1">Срок (месяцев)</label>
+            <input id="termMonths" type="number" step="1" min="1" max="600" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold tabular-nums text-white focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="min-w-0">
+            <label for="termStartDate" class="block text-xs text-slate-400 mb-1">Дата выдачи</label>
+            <input id="termStartDate" type="date" class="ios-date-input rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" />
+          </div>
+          <div class="min-w-0">
+            <label for="termCurrency" class="block text-xs text-slate-400 mb-1">Валюта</label>
+            <input id="termCurrency" type="text" maxlength="6" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold uppercase text-white focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1.5">Тип платежа</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-paytype="annuity" class="paytype-btn rounded-xl py-2.5 px-3 text-xs font-semibold bg-blue-600 text-white border border-blue-500 transition">
+              Аннуитетный
+            </button>
+            <button type="button" data-paytype="diff" class="paytype-btn rounded-xl py-2.5 px-3 text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700 transition">
+              Дифференцированный
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Конструктор процентных периодов -->
+      <section class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold">Процентные периоды</h2>
+            <p class="text-xs text-slate-400">Ставка (%) и режим погашения основного долга</p>
+          </div>
+          <button id="btnAddRatePeriod" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition">
+            + Период
+          </button>
+        </div>
+
+        <div id="ratePeriodsList" class="space-y-2.5"></div>
+
+        <button id="btnSaveTerms" type="button" class="w-full rounded-2xl py-3 text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          Сохранить и пересчитать
+        </button>
+      </section>
+    </section>
+
+    <!-- ВКЛАДКА 4: ИСТОРИЯ -->
     <section id="tab-history" class="hidden space-y-3">
       <div class="glass-card rounded-2xl p-3 flex items-center gap-2">
-        <input id="historySearch" type="search" placeholder="Поиск по дате, типу или комментарию..." class="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none px-1" />
-        <select id="historyFilter" class="rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-slate-200 px-2.5 py-2 focus:outline-none">
+        <input id="historySearch" type="search" placeholder="Поиск по дате, типу или комментарию..." class="w-full min-w-0 bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none px-1" />
+        <select id="historyFilter" class="rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-slate-200 px-2.5 py-2 focus:outline-none shrink-0">
           <option value="all">Все</option>
           <option value="prepay">Досрочки</option>
           <option value="interest">Проценты</option>
@@ -315,20 +389,27 @@
     </section>
   </div>
 
-  <!-- Нижняя навигация (3 вкладки) -->
+  <!-- Нижняя навигация (4 вкладки) -->
   <nav class="fixed bottom-0 inset-x-0 z-40 nav-blur">
-    <div class="mx-auto max-w-md grid grid-cols-3 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom,8px)+8px)]">
+    <div class="mx-auto max-w-md grid grid-cols-4 px-1 pt-2 pb-[calc(env(safe-area-inset-bottom,8px)+8px)]">
       <button data-tab="home" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-blue-400 transition">
         <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9-9 9 9M4.5 10.5V20a1 1 0 001 1h4.5v-6h4v6h4.5a1 1 0 001-1v-9.5" />
         </svg>
         <span class="text-[11px] font-semibold">Главный</span>
       </button>
-      <button data-tab="wma" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 transition">
+      <button data-tab="details" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 transition">
         <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M11 3v18m4-14v14m4-9v9M3 13v8m4-12v12" />
         </svg>
-        <span class="text-[11px] font-semibold">Детали и WMA</span>
+        <span class="text-[11px] font-semibold">Детали</span>
+      </button>
+      <button data-tab="terms" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 transition">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[11px] font-semibold">Условия</span>
       </button>
       <button data-tab="history" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 transition">
         <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -362,20 +443,21 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          <div>
+        <!-- На узких экранах/iOS Safari сетка с min-w-0 и 1 колонкой на <380px исключает наложение -->
+        <div class="grid grid-cols-1 min-[390px]:grid-cols-2 gap-3">
+          <div class="min-w-0">
             <label for="opDate" class="block text-xs font-medium text-slate-400 mb-1.5">Дата</label>
-            <input id="opDate" type="date" required class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
+            <input id="opDate" type="date" required class="ios-date-input rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" />
           </div>
-          <div>
-            <label for="opAmount" class="block text-xs font-medium text-slate-400 mb-1.5">Сумма (BYN)</label>
-            <input id="opAmount" type="number" step="0.01" min="0.01" placeholder="2000.00" required class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white tabular-nums focus:outline-none focus:border-blue-500" />
+          <div class="min-w-0">
+            <label for="opAmount" class="block text-xs font-medium text-slate-400 mb-1.5">Сумма (<span id="opCurrencyLabel">BYN</span>)</label>
+            <input id="opAmount" type="number" step="0.01" min="0.01" placeholder="2000.00" required class="w-full min-w-0 min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-blue-500" />
           </div>
         </div>
 
-        <div>
+        <div class="min-w-0">
           <label for="opComment" class="block text-xs font-medium text-slate-400 mb-1.5">Комментарий</label>
-          <input id="opComment" type="text" placeholder="Например: с зарплаты" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+          <input id="opComment" type="text" placeholder="Например: с зарплаты" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
         </div>
 
         <button type="submit" class="w-full rounded-2xl py-3.5 font-bold text-sm text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] transition shadow-lg shadow-blue-600/25">
@@ -385,70 +467,39 @@
     </div>
   </div>
 
-  <!-- Модальная шторка: Облако и бекап (Firebase Auth + Firestore) -->
+  <!-- Модальное окно: Подтверждение удаления операции -->
+  <div id="confirmDeleteModal" class="fixed inset-0 z-[60] hidden sheet-backdrop flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-3xl bg-card border border-slate-700/80 p-5 shadow-2xl space-y-4">
+      <div>
+        <h3 class="text-base font-bold text-white">Удалить операцию?</h3>
+        <p id="confirmDeleteDetails" class="text-xs text-slate-300 mt-1.5 leading-relaxed"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btnCancelDelete" type="button" class="rounded-xl py-2.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Отмена
+        </button>
+        <button id="btnConfirmDelete" type="button" class="rounded-xl py-2.5 text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition">
+          Удалить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальная шторка: GitHub Gist и бекап -->
   <div id="cloudModal" class="fixed inset-0 z-50 hidden sheet-backdrop flex items-end justify-center">
     <div id="cloudSheet" class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl bg-card border-t border-slate-700/70 p-5 pb-[calc(env(safe-area-inset-bottom,16px)+20px)] shadow-2xl transform translate-y-full transition-transform duration-300 space-y-4">
       <div class="w-10 h-1.5 rounded-full bg-slate-700 mx-auto"></div>
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-lg font-bold">Облако и бекап</h3>
-          <p id="cloudModalBadge" class="text-xs text-slate-400">Локально · Готов к офлайн-работе</p>
+          <h3 class="text-lg font-bold">GitHub Gist и бекап</h3>
+          <p id="cloudModalBadge" class="text-xs text-slate-400">Локально · Автосохранение выключено</p>
         </div>
         <button id="btnCloseCloud" type="button" class="rounded-full w-8 h-8 bg-slate-800 text-slate-300 flex items-center justify-center text-sm">✕</button>
       </div>
 
-      <!-- Блок конфликта версий (показывается только при расхождении updatedAt) -->
-      <div id="conflictBox" class="hidden rounded-2xl p-4 bg-amber-500/15 border border-amber-400/40 space-y-2.5">
-        <p class="text-xs font-bold text-amber-300 uppercase tracking-wider">Конфликт версий по updatedAt</p>
-        <p id="conflictDetails" class="text-xs text-slate-200 leading-relaxed"></p>
-        <div class="grid grid-cols-2 gap-2 pt-1">
-          <button id="btnResolveCloud" type="button" class="rounded-xl py-2.5 px-3 text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white">
-            Взять облако
-          </button>
-          <button id="btnResolveLocal" type="button" class="rounded-xl py-2.5 px-3 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">
-            Перезаписать облако
-          </button>
-        </div>
-      </div>
-
-      <!-- Действия Google Auth и Firestore -->
-      <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-slate-400">Аккаунт:</span>
-          <span id="cloudUserEmail" class="font-semibold text-slate-200 truncate max-w-[220px]">Не выполнен вход</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button id="btnGoogleSignIn" type="button" class="rounded-xl py-2.5 px-3 text-xs font-semibold bg-white text-slate-950 hover:bg-slate-200 transition disabled:opacity-40">
-            Войти через Google
-          </button>
-          <button id="btnGoogleSignOut" type="button" class="rounded-xl py-2.5 px-3 text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 transition disabled:opacity-40">
-            Выйти
-          </button>
-          <button id="btnSyncNow" type="button" class="rounded-xl py-2.5 px-3 text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-500 transition disabled:opacity-40">
-            Синхронизировать сейчас
-          </button>
-          <button id="btnPullCloud" type="button" class="rounded-xl py-2.5 px-3 text-xs font-semibold bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-40">
-            Загрузить из облака
-          </button>
-        </div>
-      </div>
-
-      <!-- Вставка своего Firebase config JSON -->
-      <div class="glass-card rounded-2xl p-3.5 space-y-2">
-        <div class="flex items-center justify-between">
-          <label for="firebaseConfigInput" class="text-xs font-semibold text-slate-200">Firebase Config (JSON)</label>
-          <button id="btnClearFirebaseConfig" type="button" class="text-[11px] text-rose-400 hover:text-rose-300">Очистить</button>
-        </div>
-        <textarea id="firebaseConfigInput" rows="5" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}' class="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-[11px] font-mono text-slate-200 focus:outline-none focus:border-blue-500"></textarea>
-        <button id="btnSaveFirebaseConfig" type="button" class="w-full rounded-xl py-2.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition">
-          Сохранить и подключить Firebase
-        </button>
-      </div>
-
-      <!-- Синхронизация через личный GitHub Gist (токен хранится только локально) -->
       <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-slate-200">GitHub Gist (личный бекап)</span>
+          <span class="text-xs font-semibold text-slate-200">Настройки GitHub Gist</span>
           <button id="btnClearGist" type="button" class="text-[11px] text-rose-400 hover:text-rose-300">Очистить</button>
         </div>
         <input id="gistTokenInput" type="password" autocomplete="off" placeholder="GitHub Token (право: gist)" class="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-blue-500" />
@@ -462,325 +513,40 @@
           </button>
         </div>
         <p class="text-[10px] text-slate-400 leading-relaxed">
-          Токен хранится только в localStorage твоего браузера и никуда не отправляется, кроме api.github.com.
+          При заполненных Token и Gist ID изменения операций, условий и плана досрочек автоматически сохраняются с задержкой 1.8 сек. Токен хранится только в localStorage.
         </p>
       </div>
     </div>
   </div>
 
-  <!-- Firebase SDK (ES Module, опциональная инициализация без падения при пустом конфиге) -->
-  <script type="module">
-    import { initializeApp, getApps, deleteApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-    import {
-      getAuth,
-      GoogleAuthProvider,
-      signInWithPopup,
-      signInWithRedirect,
-      signOut,
-      onAuthStateChanged
-    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import {
-      getFirestore,
-      doc,
-      getDoc,
-      setDoc
-    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-
-    const FB_CONFIG_STORAGE_KEY = 'credit_tracker_byn_firebase_cfg_v1';
-
-    // Заглушка конфига — можно заменить напрямую или вставить JSON в модалке «Облако и бекап»
-    const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: '',
-      authDomain: '',
-      projectId: '',
-      appId: ''
-    };
-
-    let fbApp = null;
-    let fbAuth = null;
-    let fbDb = null;
-    let currentUser = null;
-    let pendingConflict = null;
-
-    function isValidConfig(cfg) {
-      return !!(cfg && typeof cfg === 'object' && cfg.apiKey && cfg.projectId && cfg.appId);
-    }
-
-    function readSavedConfig() {
-      try {
-        const raw = localStorage.getItem(FB_CONFIG_STORAGE_KEY);
-        if (!raw) return DEFAULT_FIREBASE_CONFIG;
-        const parsed = JSON.parse(raw);
-        return isValidConfig(parsed) ? parsed : DEFAULT_FIREBASE_CONFIG;
-      } catch (e) {
-        return DEFAULT_FIREBASE_CONFIG;
-      }
-    }
-
-    function setCloudStatus(mode, label, sub) {
-      const dot = document.getElementById('cloudDot');
-      const lbl = document.getElementById('cloudStatusLabel');
-      const subLbl = document.getElementById('cloudSubLabel');
-      const badge = document.getElementById('cloudModalBadge');
-      const emailEl = document.getElementById('cloudUserEmail');
-
-      const colors = {
-        local: 'bg-slate-500',
-        auth: 'bg-emerald-400 shadow-[0_0_8px_#34d399]',
-        conflict: 'bg-amber-400 shadow-[0_0_8px_#fbbf24]',
-        error: 'bg-rose-500'
-      };
-      dot.className = `h-2.5 w-2.5 rounded-full shrink-0 ${colors[mode] || colors.local}`;
-      lbl.textContent = label;
-      subLbl.textContent = sub;
-      if (badge) badge.textContent = label;
-      if (emailEl) emailEl.textContent = currentUser ? (currentUser.email || currentUser.uid) : 'Не выполнен вход';
-
-      const hasConfig = !!(fbAuth && fbDb);
-      document.getElementById('btnGoogleSignIn').disabled = !hasConfig || !!currentUser;
-      document.getElementById('btnGoogleSignOut').disabled = !hasConfig || !currentUser;
-      document.getElementById('btnSyncNow').disabled = !hasConfig || !currentUser;
-      document.getElementById('btnPullCloud').disabled = !hasConfig || !currentUser;
-    }
-
-    async function initFirebase(cfg) {
-      try {
-        for (const app of getApps()) {
-          await deleteApp(app);
-        }
-      } catch (_) {}
-
-      fbApp = null;
-      fbAuth = null;
-      fbDb = null;
-      currentUser = null;
-
-      if (!isValidConfig(cfg)) {
-        setCloudStatus('local', 'Локально · Firebase не задан', 'Работает офлайн через localStorage');
-        return;
-      }
-
-      try {
-        fbApp = initializeApp(cfg);
-        fbAuth = getAuth(fbApp);
-        fbDb = getFirestore(fbApp);
-
-        onAuthStateChanged(fbAuth, async (user) => {
-          currentUser = user;
-          if (!user) {
-            setCloudStatus('local', 'Локально · Не авторизован', 'Войдите через Google для синка');
-            return;
-          }
-          setCloudStatus('auth', 'Авторизован', user.email || user.uid);
-          await checkCloudConflictOrPull(false);
-        });
-      } catch (err) {
-        setCloudStatus('error', 'Ошибка Firebase', err.message || 'Проверьте JSON конфиг');
-      }
-    }
-
-    function buildCloudPayload() {
-      const stateRef = window.CreditTrackerState;
-      const contractRef = window.CreditTrackerContract;
-      return {
-        updatedAt: stateRef.updatedAt || new Date().toISOString(),
-        operations: stateRef.ops,
-        weights: stateRef.weights,
-        params: {
-          currency: contractRef.currency,
-          initialPrincipal: contractRef.initialPrincipal,
-          totalMonths: contractRef.totalMonths,
-          graceMonths: contractRef.graceMonths,
-          graceRate: contractRef.graceRate,
-          mainRate: contractRef.mainRate
-        }
-      };
-    }
-
-    function applyCloudPayload(data) {
-      const stateRef = window.CreditTrackerState;
-      if (Array.isArray(data.operations)) stateRef.ops = data.operations;
-      if (Array.isArray(data.weights) && data.weights.length === 3) {
-        stateRef.weights = data.weights.map(n => Math.max(0, Number(n) || 0));
-      }
-      stateRef.updatedAt = data.updatedAt || new Date().toISOString();
-      window.CreditTrackerSaveAndRefresh();
-    }
-
-    async function checkCloudConflictOrPull(forcePull) {
-      if (!fbDb || !currentUser) return;
-      const ref = doc(fbDb, 'credit_trackers', currentUser.uid);
-      const snap = await getDoc(ref);
-
-      if (!snap.exists()) {
-        // В облаке ещё нет документа — создаём первый бекап
-        await pushToCloud();
-        return;
-      }
-
-      const remote = snap.data();
-      const remoteTs = Date.parse(remote.updatedAt || 0) || 0;
-      const localTs = Date.parse(window.CreditTrackerState.updatedAt || 0) || 0;
-
-      if (forcePull || remoteTs > localTs + 1000) {
-        if (!forcePull && localTs > 0 && JSON.stringify(remote.operations) !== JSON.stringify(window.CreditTrackerState.ops)) {
-          pendingConflict = remote;
-          document.getElementById('conflictBox').classList.remove('hidden');
-          document.getElementById('conflictDetails').textContent =
-            `Облако: ${remote.updatedAt || '—'} · Локально: ${window.CreditTrackerState.updatedAt || '—'}`;
-          setCloudStatus('conflict', 'Конфликт версий', 'Выберите: взять облако или перезаписать');
-          return;
-        }
-        applyCloudPayload(remote);
-        pendingConflict = null;
-        document.getElementById('conflictBox').classList.add('hidden');
-        setCloudStatus('auth', 'Синхронизировано', `Облако от ${new Date(remoteTs).toLocaleString('ru-RU')}`);
-      }
-    }
-
-    async function pushToCloud() {
-      if (!fbDb || !currentUser) return;
-      const payload = buildCloudPayload();
-      payload.updatedAt = new Date().toISOString();
-      window.CreditTrackerState.updatedAt = payload.updatedAt;
-      window.CreditTrackerSaveAndRefresh();
-
-      const ref = doc(fbDb, 'credit_trackers', currentUser.uid);
-      await setDoc(ref, payload, { merge: true });
-      pendingConflict = null;
-      document.getElementById('conflictBox').classList.add('hidden');
-      setCloudStatus('auth', 'Синхронизировано', 'Бекап сохранён в Firestore');
-      window.CreditTrackerToast?.('Синхронизировано с Firestore');
-    }
-
-    function openCloudModal() {
-      const cfg = readSavedConfig();
-      const input = document.getElementById('firebaseConfigInput');
-      if (isValidConfig(cfg)) {
-        input.value = JSON.stringify(cfg, null, 2);
-      }
-      const modal = document.getElementById('cloudModal');
-      const sheet = document.getElementById('cloudSheet');
-      modal.classList.remove('hidden');
-      requestAnimationFrame(() => sheet.classList.remove('translate-y-full'));
-    }
-
-    function closeCloudModal() {
-      const modal = document.getElementById('cloudModal');
-      const sheet = document.getElementById('cloudSheet');
-      sheet.classList.add('translate-y-full');
-      setTimeout(() => modal.classList.add('hidden'), 260);
-    }
-
-    document.getElementById('btnOpenCloud').addEventListener('click', openCloudModal);
-    document.getElementById('btnCloseCloud').addEventListener('click', closeCloudModal);
-    document.getElementById('cloudModal').addEventListener('click', (e) => {
-      if (e.target.id === 'cloudModal') closeCloudModal();
-    });
-
-    document.getElementById('btnSaveFirebaseConfig').addEventListener('click', async () => {
-      const raw = document.getElementById('firebaseConfigInput').value.trim();
-      if (!raw) {
-        localStorage.removeItem(FB_CONFIG_STORAGE_KEY);
-        await initFirebase(DEFAULT_FIREBASE_CONFIG);
-        window.CreditTrackerToast?.('Конфиг очищен, локальный режим активен');
-        return;
-      }
-      try {
-        const parsed = JSON.parse(raw);
-        if (!isValidConfig(parsed)) {
-          window.CreditTrackerToast?.('Нужны apiKey, projectId и appId', true);
-          return;
-        }
-        localStorage.setItem(FB_CONFIG_STORAGE_KEY, JSON.stringify(parsed));
-        await initFirebase(parsed);
-        window.CreditTrackerToast?.('Firebase подключён');
-      } catch (e) {
-        window.CreditTrackerToast?.('Некорректный JSON конфига', true);
-      }
-    });
-
-    document.getElementById('btnClearFirebaseConfig').addEventListener('click', async () => {
-      document.getElementById('firebaseConfigInput').value = '';
-      localStorage.removeItem(FB_CONFIG_STORAGE_KEY);
-      await initFirebase(DEFAULT_FIREBASE_CONFIG);
-      window.CreditTrackerToast?.('Конфиг удалён');
-    });
-
-    document.getElementById('btnGoogleSignIn').addEventListener('click', async () => {
-      if (!fbAuth) return;
-      const provider = new GoogleAuthProvider();
-      try {
-        await signInWithPopup(fbAuth, provider);
-      } catch (err) {
-        if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
-          await signInWithRedirect(fbAuth, provider);
-        } else {
-          window.CreditTrackerToast?.(err.message || 'Ошибка входа через Google', true);
-        }
-      }
-    });
-
-    document.getElementById('btnGoogleSignOut').addEventListener('click', async () => {
-      if (!fbAuth) return;
-      await signOut(fbAuth);
-      window.CreditTrackerToast?.('Выход выполнен');
-    });
-
-    document.getElementById('btnSyncNow').addEventListener('click', async () => {
-      try {
-        await pushToCloud();
-      } catch (err) {
-        window.CreditTrackerToast?.(err.message || 'Ошибка синка', true);
-      }
-    });
-
-    document.getElementById('btnPullCloud').addEventListener('click', async () => {
-      try {
-        await checkCloudConflictOrPull(true);
-        window.CreditTrackerToast?.('Данные загружены из облака');
-      } catch (err) {
-        window.CreditTrackerToast?.(err.message || 'Ошибка загрузки', true);
-      }
-    });
-
-    document.getElementById('btnResolveCloud').addEventListener('click', () => {
-      if (!pendingConflict) return;
-      applyCloudPayload(pendingConflict);
-      pendingConflict = null;
-      document.getElementById('conflictBox').classList.add('hidden');
-      setCloudStatus('auth', 'Синхронизировано', 'Принята версия из облака');
-      window.CreditTrackerToast?.('Взята версия из облака');
-    });
-
-    document.getElementById('btnResolveLocal').addEventListener('click', async () => {
-      await pushToCloud();
-    });
-
-    initFirebase(readSavedConfig());
-  </script>
-
   <script>
-    /**
-     * Конфигурация кредитного договора (BYN, база 30/360)
-     */
-    const CONTRACT = {
+    const STORAGE_KEYS = {
+      ops: 'credit_tracker_byn_ops_v2',
+      terms: 'credit_tracker_byn_terms_v2',
+      plan: 'credit_tracker_byn_prepay_plan_v2',
+      meta: 'credit_tracker_byn_meta_v2',
+      gistToken: 'credit_tracker_byn_gist_token_v1',
+      gistId: 'credit_tracker_byn_gist_id_v1'
+    };
+    const GIST_FILENAME = 'credit-tracker-backup.json';
+
+    const DEFAULT_TERMS = {
       currency: 'BYN',
       startDate: '2026-09-09',
       initialPrincipal: 100000.00,
       totalMonths: 240,
-      graceMonths: 12,
-      graceRate: 0.0925,
-      mainRate: 0.1390,
-      baseAnnuity228: 1248.72,
-      storageKey: 'credit_tracker_byn_ops_v1',
-      weightsKey: 'credit_tracker_byn_weights_v1',
-      metaKey: 'credit_tracker_byn_meta_v1'
+      paymentType: 'annuity', // 'annuity' | 'diff'
+      ratePeriods: [
+        { id: 'rp-1', fromMonth: 1, toMonth: 12, rate: 9.25, payPrincipal: false, label: 'Грейс / проценты' },
+        { id: 'rp-2', fromMonth: 13, toMonth: 240, rate: 13.90, payPrincipal: true, label: 'Основной период' }
+      ]
     };
 
-    /**
-     * Предзаполненная история из 23 операций (факт на 01.01.2027, остаток 66 999,98 BYN)
-     */
+    const DEFAULT_PREPAY_PLAN = [
+      { id: 'pp-1', fromMonth: 5, toMonth: 12, amount: 2500, mode: 'monthly', note: 'Плановая досрочка в грейсе' },
+      { id: 'pp-2', fromMonth: 13, toMonth: 36, amount: 1000, mode: 'monthly', note: 'Базовый план после грейса' }
+    ];
+
     const INITIAL_OPERATIONS = [
       { id: 'op-01', date: '2026-09-09', type: 'info', prepay: 0, interest: 0, comment: 'Выдача кредита' },
       { id: 'op-02', date: '2026-10-05', type: 'interest', prepay: 0, interest: 539.58, comment: 'Проценты сентябрь' },
@@ -807,31 +573,37 @@
       { id: 'op-23', date: '2027-01-01', type: 'interest', prepay: 0, interest: 561.42, comment: 'Обязательства декабрь' }
     ];
 
-    const DEFAULT_WEIGHTS = [20, 30, 50]; // [M-2 (окт), M-1 (ноя), M0 (дек)]
-
-    let state = {
+    const state = {
       ops: [],
-      weights: [...DEFAULT_WEIGHTS],
-      updatedAt: '2027-01-01T13:00:00.000Z',
+      terms: structuredClone(DEFAULT_TERMS),
+      prepayPlan: structuredClone(DEFAULT_PREPAY_PLAN),
+      updatedAt: new Date().toISOString(),
       activeTab: 'home',
-      chart: null
+      chartRange: '60', // '12' | '24' | '60' | 'all'
+      chartZoom: 1,     // 1..3
+      chart: null,
+      pendingDeleteId: null,
+      gistTimer: null
     };
 
-    window.CreditTrackerContract = CONTRACT;
-    window.CreditTrackerState = state;
-    window.CreditTrackerToast = showToast;
-
-    /** Форматирование BYN */
-    function fmtBYN(val, withCurrency = true) {
+    function fmtMoney(val, withCurrency = true) {
       const num = Number(val) || 0;
       const formatted = num.toLocaleString('ru-RU', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       });
-      return withCurrency ? `${formatted} BYN` : formatted;
+      const curr = state.terms.currency || 'BYN';
+      return withCurrency ? `${formatted} ${curr}` : formatted;
     }
 
-    /** Показ уведомления */
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     function showToast(msg, isError = false) {
       const wrap = document.getElementById('toast');
       const box = document.getElementById('toastBox');
@@ -848,30 +620,84 @@
       }, 2600);
     }
 
-    /** Загрузка из localStorage */
+    function setCloudStatus(mode, text, sub) {
+      const dot = document.getElementById('cloudDot');
+      const lbl = document.getElementById('cloudStatusLabel');
+      const subLbl = document.getElementById('cloudSubLabel');
+      const badge = document.getElementById('cloudModalBadge');
+      const styles = {
+        local: 'bg-slate-500',
+        syncing: 'bg-blue-400 animate-pulse',
+        ok: 'bg-emerald-400 shadow-[0_0_8px_#34d399]',
+        error: 'bg-rose-500'
+      };
+      if (dot) dot.className = `h-2.5 w-2.5 rounded-full shrink-0 ${styles[mode] || styles.local}`;
+      if (lbl) lbl.textContent = text;
+      if (subLbl) subLbl.textContent = sub;
+      if (badge) badge.textContent = text;
+    }
+
+    function normalizeTerms(raw) {
+      const base = structuredClone(DEFAULT_TERMS);
+      if (!raw || typeof raw !== 'object') return base;
+      const periods = Array.isArray(raw.ratePeriods) && raw.ratePeriods.length > 0
+        ? raw.ratePeriods.map((p, idx) => ({
+            id: p.id || `rp-${idx + 1}`,
+            fromMonth: Math.max(1, parseInt(p.fromMonth, 10) || 1),
+            toMonth: Math.max(1, parseInt(p.toMonth, 10) || (parseInt(raw.totalMonths, 10) || 240)),
+            rate: Math.max(0, Number(p.rate) || 0),
+            payPrincipal: p.payPrincipal !== false,
+            label: String(p.label || `Период ${idx + 1}`)
+          }))
+        : base.ratePeriods;
+
+      return {
+        currency: String(raw.currency || base.currency).toUpperCase().slice(0, 6),
+        startDate: raw.startDate || base.startDate,
+        initialPrincipal: Math.max(1, Number(raw.initialPrincipal) || base.initialPrincipal),
+        totalMonths: Math.max(1, Math.min(600, parseInt(raw.totalMonths, 10) || base.totalMonths)),
+        paymentType: raw.paymentType === 'diff' ? 'diff' : 'annuity',
+        ratePeriods: periods.sort((a, b) => a.fromMonth - b.fromMonth)
+      };
+    }
+
+    function normalizePlan(raw) {
+      if (!Array.isArray(raw)) return structuredClone(DEFAULT_PREPAY_PLAN);
+      return raw.map((item, idx) => ({
+        id: item.id || `pp-${idx + 1}`,
+        fromMonth: Math.max(1, parseInt(item.fromMonth, 10) || 1),
+        toMonth: Math.max(1, parseInt(item.toMonth, 10) || 12),
+        amount: Math.max(0, Number(item.amount) || 0),
+        mode: item.mode === 'once' ? 'once' : 'monthly',
+        note: String(item.note || '')
+      }));
+    }
+
     function loadState() {
       try {
-        const rawOps = localStorage.getItem(CONTRACT.storageKey);
-        state.ops = rawOps ? JSON.parse(rawOps) : structuredClone(INITIAL_OPERATIONS);
-        if (!Array.isArray(state.ops) || state.ops.length === 0) {
-          state.ops = structuredClone(INITIAL_OPERATIONS);
-        }
-      } catch (e) {
+        const rawOps = localStorage.getItem(STORAGE_KEYS.ops);
+        const parsedOps = rawOps ? JSON.parse(rawOps) : null;
+        state.ops = Array.isArray(parsedOps) && parsedOps.length ? parsedOps : structuredClone(INITIAL_OPERATIONS);
+      } catch (_) {
         state.ops = structuredClone(INITIAL_OPERATIONS);
       }
 
       try {
-        const rawW = localStorage.getItem(CONTRACT.weightsKey);
-        const parsedW = rawW ? JSON.parse(rawW) : DEFAULT_WEIGHTS;
-        if (Array.isArray(parsedW) && parsedW.length === 3) {
-          state.weights = parsedW.map(n => Math.max(0, Number(n) || 0));
-        }
-      } catch (e) {
-        state.weights = [...DEFAULT_WEIGHTS];
+        const rawTerms = localStorage.getItem(STORAGE_KEYS.terms);
+        state.terms = normalizeTerms(rawTerms ? JSON.parse(rawTerms) : null);
+      } catch (_) {
+        state.terms = structuredClone(DEFAULT_TERMS);
       }
 
       try {
-        const rawMeta = localStorage.getItem(CONTRACT.metaKey);
+        const rawPlan = localStorage.getItem(STORAGE_KEYS.plan);
+        state.prepayPlan = normalizePlan(rawPlan ? JSON.parse(rawPlan) : null);
+      } catch (_) {
+        state.prepayPlan = structuredClone(DEFAULT_PREPAY_PLAN);
+      }
+
+      try {
+        const rawMeta = localStorage.getItem(STORAGE_KEYS.meta);
         if (rawMeta) {
           const meta = JSON.parse(rawMeta);
           if (meta.updatedAt) state.updatedAt = meta.updatedAt;
@@ -879,59 +705,103 @@
       } catch (_) {}
     }
 
-    function saveState() {
+    function buildBackupPayload() {
+      return {
+        version: 2,
+        updatedAt: state.updatedAt,
+        operations: state.ops,
+        terms: state.terms,
+        prepayPlan: state.prepayPlan
+      };
+    }
+
+    function saveLocalAndScheduleGist(skipAutoGist = false) {
+      state.updatedAt = new Date().toISOString();
       try {
-        state.updatedAt = new Date().toISOString();
-        localStorage.setItem(CONTRACT.storageKey, JSON.stringify(state.ops));
-        localStorage.setItem(CONTRACT.weightsKey, JSON.stringify(state.weights));
-        localStorage.setItem(CONTRACT.metaKey, JSON.stringify({ updatedAt: state.updatedAt }));
-      } catch (e) {
+        localStorage.setItem(STORAGE_KEYS.ops, JSON.stringify(state.ops));
+        localStorage.setItem(STORAGE_KEYS.terms, JSON.stringify(state.terms));
+        localStorage.setItem(STORAGE_KEYS.plan, JSON.stringify(state.prepayPlan));
+        localStorage.setItem(STORAGE_KEYS.meta, JSON.stringify({ updatedAt: state.updatedAt }));
+      } catch (_) {
         showToast('Не удалось сохранить в localStorage', true);
+      }
+
+      if (!skipAutoGist) {
+        scheduleAutoGistPush();
       }
     }
 
-    window.CreditTrackerSaveAndRefresh = () => {
-      try {
-        localStorage.setItem(CONTRACT.storageKey, JSON.stringify(state.ops));
-        localStorage.setItem(CONTRACT.weightsKey, JSON.stringify(state.weights));
-        localStorage.setItem(CONTRACT.metaKey, JSON.stringify({ updatedAt: state.updatedAt }));
-      } catch (_) {}
-      ['wMonth1', 'wMonth2', 'wMonth3'].forEach((id, i) => {
-        const el = document.getElementById(id);
-        if (el) el.value = state.weights[i];
-      });
-      refreshAll();
-    };
+    function scheduleAutoGistPush() {
+      const token = (localStorage.getItem(STORAGE_KEYS.gistToken) || '').trim();
+      const gistId = (localStorage.getItem(STORAGE_KEYS.gistId) || '').trim();
+      if (!token || !gistId) return;
 
-    /** Расчёт аннуитетного платежа PMT */
+      setCloudStatus('syncing', 'GitHub Gist · Сохранение...', 'Автосохранение через 1.8 сек');
+      clearTimeout(state.gistTimer);
+      state.gistTimer = setTimeout(() => {
+        gistPush(true);
+      }, 1800);
+    }
+
+    /** Формула аннуитетного платежа PMT */
     function pmt(monthlyRate, nper, pv) {
-      if (monthlyRate <= 0) return pv / Math.max(1, nper);
+      if (nper <= 0 || pv <= 0) return 0;
+      if (monthlyRate <= 0) return pv / nper;
       return (pv * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -nper));
     }
 
-    /** Расчёт текущих фактов, прогноза процентов (30/360) и WMA по досрочкам */
-    function computeFactsAndWMA() {
+    /** Поиск периода ставок для месяца m (1..totalMonths) */
+    function getRatePeriodForMonth(m) {
+      const periods = state.terms.ratePeriods || [];
+      const found = periods.find(p => m >= p.fromMonth && m <= p.toMonth);
+      if (found) return found;
+      const last = periods[periods.length - 1];
+      return last || { rate: 13.9, payPrincipal: true, label: 'Базовая ставка' };
+    }
+
+    /** Расчёт плановой досрочки на месяц m */
+    function getPlannedPrepayForMonth(m) {
+      let sum = 0;
+      for (const rule of state.prepayPlan) {
+        const amt = Number(rule.amount) || 0;
+        if (amt <= 0) continue;
+        if (rule.mode === 'once') {
+          if (m === rule.fromMonth) sum += amt;
+        } else {
+          if (m >= rule.fromMonth && m <= rule.toMonth) sum += amt;
+        }
+      }
+      return sum;
+    }
+
+    /** Факты по операциям + 30/360 прогноз */
+    function computeFacts() {
       const sorted = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
       const totalPrepaid = sorted.reduce((s, o) => s + (Number(o.prepay) || 0), 0);
       const totalPaidInterest = sorted.reduce((s, o) => s + (Number(o.interest) || 0), 0);
-      const currentPrincipal = Math.max(0, CONTRACT.initialPrincipal - totalPrepaid);
-      const progressPct = Math.min(100, (totalPrepaid / CONTRACT.initialPrincipal) * 100);
+      const currentPrincipal = Math.max(0, state.terms.initialPrincipal - totalPrepaid);
+      const progressPct = Math.min(100, (totalPrepaid / Math.max(1, state.terms.initialPrincipal)) * 100);
 
-      // Прогноз процентов на полный месяц по базе 30/360 в грейс-периоде
-      const nextMonthInterest = currentPrincipal * CONTRACT.graceRate * (30 / 360);
-      // Прогноз аннуитета с 13-го месяца (228 мес. под 13,90%)
-      const annuityForecast = pmt(CONTRACT.mainRate / 12, CONTRACT.totalMonths - CONTRACT.graceMonths, currentPrincipal);
+      // Текущий условный номер месяца по количеству завершённых периодов или дате
+      const currentMonthIdx = Math.min(state.terms.totalMonths, 5);
+      const activePeriod = getRatePeriodForMonth(currentMonthIdx);
+      const annualRate = (Number(activePeriod.rate) || 0) / 100;
 
-      // Фактические досрочки за окт, ноя, дек 2026
-      const sumByMonth = (prefix) =>
-        sorted
-          .filter(o => o.date.startsWith(prefix))
-          .reduce((s, o) => s + (Number(o.prepay) || 0), 0);
+      // Правило 30/360: полный месяц = 30/360
+      const nextMonthInterest = currentPrincipal * annualRate * (30 / 360);
+      const plannedNextPrepay = Math.min(currentPrincipal, getPlannedPrepayForMonth(currentMonthIdx));
 
-      const vals = [sumByMonth('2026-10'), sumByMonth('2026-11'), sumByMonth('2026-12')];
-      const wSum = state.weights.reduce((a, b) => a + b, 0) || 1;
-      const wmaPrepay =
-        (vals[0] * state.weights[0] + vals[1] * state.weights[1] + vals[2] * state.weights[2]) / wSum;
+      const remainingMonths = Math.max(1, state.terms.totalMonths - currentMonthIdx + 1);
+      let nextMandatoryPayment = 0;
+      if (currentPrincipal > 0) {
+        if (!activePeriod.payPrincipal) {
+          nextMandatoryPayment = nextMonthInterest;
+        } else if (state.terms.paymentType === 'diff') {
+          nextMandatoryPayment = (currentPrincipal / remainingMonths) + nextMonthInterest;
+        } else {
+          nextMandatoryPayment = pmt(annualRate / 12, remainingMonths, currentPrincipal);
+        }
+      }
 
       return {
         sorted,
@@ -939,113 +809,141 @@
         totalPaidInterest,
         currentPrincipal,
         progressPct,
+        activePeriod,
         nextMonthInterest,
-        annuityForecast,
-        vals,
-        wmaPrepay
+        plannedNextPrepay,
+        nextMandatoryPayment
       };
     }
 
-    /** Построение графика и прогноза на 60 месяцев (без досрочек vs WMA) */
-    function buildSchedule60(facts) {
+    /** Расчёт графика: без плановых досрочек vs План досрочных погашений */
+    function buildSchedule(facts) {
+      const totalMonths = Math.max(1, state.terms.totalMonths);
       const labels = [];
-      const minPayments = [];
+      const mandatorySeries = [];
       const interestSeries = [];
-      const totalWithWma = [];
-
-      const historicalPrepayByIdx = {
-        1: 0,
-        2: facts.vals[0],
-        3: facts.vals[1],
-        4: facts.vals[2]
-      };
+      const totalWithPlanSeries = [];
 
       let balBase = facts.currentPrincipal;
-      let balWma = facts.currentPrincipal;
+      let balPlan = facts.currentPrincipal;
       let intBase = facts.totalPaidInterest;
-      let intWma = facts.totalPaidInterest;
+      let intPlan = facts.totalPaidInterest;
       let closeMonth = null;
 
-      for (let m = 1; m <= 60; m++) {
-        labels.push(`${m}`);
-        const isGrace = m <= CONTRACT.graceMonths;
-        const rate = isGrace ? CONTRACT.graceRate : CONTRACT.mainRate;
+      // Считаем сколько месяцев с начала договора уже прошло (приближённо по факту)
+      const startMonthOffset = 4;
 
-        // Без будущих досрочек
-        const iBase = balBase * (rate / 12);
-        intBase += iBase;
-        if (!isGrace && balBase > 0) {
-          const remN = Math.max(1, CONTRACT.totalMonths - m + 1);
-          const pay = Math.min(balBase + iBase, pmt(CONTRACT.mainRate / 12, remN, balBase));
-          const princ = Math.max(0, pay - iBase);
-          balBase = Math.max(0, balBase - princ);
-        }
+      for (let i = 1; i <= totalMonths; i++) {
+        const contractMonth = startMonthOffset + i;
+        labels.push(`${contractMonth}`);
+        const period = getRatePeriodForMonth(contractMonth);
+        const rate = (Number(period.rate) || 0) / 100;
+        const remN = Math.max(1, totalMonths - contractMonth + 1);
 
-        // Сценарий WMA
-        const iWma = balWma * (rate / 12);
-        const minPay = balWma <= 0 ? 0 : (isGrace ? iWma : pmt(CONTRACT.mainRate / 12, Math.max(1, CONTRACT.totalMonths - m + 1), balWma));
-
-        let extraPrepay = 0;
-        if (m <= 4) {
-          extraPrepay = historicalPrepayByIdx[m] || 0;
-        } else if (balWma > 0) {
-          extraPrepay = Math.min(balWma, facts.wmaPrepay);
-        }
-
-        const totalPay = balWma <= 0 ? 0 : (minPay + extraPrepay);
-        intWma += iWma;
-
-        if (m > 4) {
-          const principalReduction = isGrace ? extraPrepay : Math.max(0, (minPay - iWma) + extraPrepay);
-          balWma = Math.max(0, balWma - principalReduction);
-          if (balWma <= 0.01 && closeMonth === null) {
-            closeMonth = m;
-            balWma = 0;
+        // 1. Без плановых досрочек
+        if (balBase > 0) {
+          const iBase = balBase * (rate / 12);
+          intBase += iBase;
+          if (period.payPrincipal) {
+            const payBase = state.terms.paymentType === 'diff'
+              ? (balBase / remN) + iBase
+              : pmt(rate / 12, remN, balBase);
+            const princBase = Math.min(balBase, Math.max(0, payBase - iBase));
+            balBase = Math.max(0, balBase - princBase);
           }
         }
 
-        minPayments.push(+minPay.toFixed(2));
-        interestSeries.push(+iWma.toFixed(2));
-        totalWithWma.push(+totalPay.toFixed(2));
+        // 2. С планом досрочных погашений
+        let mandatoryPay = 0;
+        let iPlan = 0;
+        let extraPrepay = 0;
+
+        if (balPlan > 0) {
+          iPlan = balPlan * (rate / 12);
+          intPlan += iPlan;
+
+          if (!period.payPrincipal) {
+            mandatoryPay = iPlan;
+          } else if (state.terms.paymentType === 'diff') {
+            const diffPrinc = Math.min(balPlan, balPlan / remN);
+            mandatoryPay = diffPrinc + iPlan;
+            balPlan = Math.max(0, balPlan - diffPrinc);
+          } else {
+            mandatoryPay = Math.min(balPlan + iPlan, pmt(rate / 12, remN, balPlan));
+            const princPlan = Math.max(0, mandatoryPay - iPlan);
+            balPlan = Math.max(0, balPlan - princPlan);
+          }
+
+          extraPrepay = Math.min(balPlan, getPlannedPrepayForMonth(contractMonth));
+          balPlan = Math.max(0, balPlan - extraPrepay);
+
+          if (balPlan <= 0.01 && closeMonth === null) {
+            balPlan = 0;
+            closeMonth = contractMonth;
+          }
+        }
+
+        mandatorySeries.push(+mandatoryPay.toFixed(2));
+        interestSeries.push(+iPlan.toFixed(2));
+        totalWithPlanSeries.push(+(mandatoryPay + extraPrepay).toFixed(2));
       }
 
       return {
         labels,
-        minPayments,
+        mandatorySeries,
         interestSeries,
-        totalWithWma,
+        totalWithPlanSeries,
         intBase,
-        intWma,
-        savedInterest: Math.max(0, intBase - intWma),
+        intPlan,
+        savedInterest: Math.max(0, intBase - intPlan),
         closeMonth
       };
     }
 
-    /** Рендер графика Chart.js */
+    function getSlicedSchedule(schedule) {
+      const total = schedule.labels.length;
+      let count = total;
+      if (state.chartRange === '12') count = Math.min(12, total);
+      else if (state.chartRange === '24') count = Math.min(24, total);
+      else if (state.chartRange === '60') count = Math.min(60, total);
+
+      return {
+        labels: schedule.labels.slice(0, count),
+        mandatorySeries: schedule.mandatorySeries.slice(0, count),
+        interestSeries: schedule.interestSeries.slice(0, count),
+        totalWithPlanSeries: schedule.totalWithPlanSeries.slice(0, count)
+      };
+    }
+
     function renderChart(schedule) {
+      const sliced = getSlicedSchedule(schedule);
+      const wrap = document.getElementById('chartScrollWrap');
+      const inner = document.getElementById('chartInner');
+      const baseWidth = wrap.clientWidth || 340;
+      inner.style.width = `${Math.round(baseWidth * state.chartZoom)}px`;
+      document.getElementById('zoomLabel').textContent = `${Math.round(state.chartZoom * 100)}%`;
+
       const ctx = document.getElementById('mainChart').getContext('2d');
-      if (state.chart) {
-        state.chart.destroy();
-      }
+      if (state.chart) state.chart.destroy();
 
       state.chart = new Chart(ctx, {
         type: 'bar',
         data: {
-          labels: schedule.labels,
+          labels: sliced.labels,
           datasets: [
             {
               type: 'bar',
-              label: 'Обязательный минимум (BYN)',
-              data: schedule.minPayments,
+              label: 'Обязательный платёж',
+              data: sliced.mandatorySeries,
               backgroundColor: 'rgba(59, 130, 246, 0.72)',
               borderRadius: 3,
-              barPercentage: 0.75,
+              barPercentage: 0.78,
               order: 3
             },
             {
               type: 'line',
-              label: 'Проценты (BYN)',
-              data: schedule.interestSeries,
+              label: 'Проценты',
+              data: sliced.interestSeries,
               borderColor: '#fbbf24',
               backgroundColor: '#fbbf24',
               borderWidth: 2,
@@ -1055,8 +953,8 @@
             },
             {
               type: 'line',
-              label: 'Итого с досрочками WMA (BYN)',
-              data: schedule.totalWithWma,
+              label: 'Итого с планом досрочек',
+              data: sliced.totalWithPlanSeries,
               borderColor: '#ef4444',
               backgroundColor: '#ef4444',
               borderWidth: 2.4,
@@ -1079,14 +977,15 @@
               titleColor: '#f8fafc',
               bodyColor: '#cbd5e1',
               callbacks: {
-                label: (c) => `${c.dataset.label}: ${fmtBYN(c.parsed.y)}`
+                title: (items) => `Месяц ${items[0]?.label || ''}`,
+                label: (c) => `${c.dataset.label}: ${fmtMoney(c.parsed.y)}`
               }
             }
           },
           scales: {
             x: {
               grid: { display: false },
-              ticks: { color: '#94a3b8', font: { size: 10 }, maxTicksLimit: 12 }
+              ticks: { color: '#94a3b8', font: { size: 10 }, maxTicksLimit: state.chartZoom > 1 ? 24 : 12 }
             },
             y: {
               grid: { color: 'rgba(148, 163, 184, 0.1)' },
@@ -1101,12 +1000,146 @@
       });
     }
 
-    /** Рендер истории операций */
+    function renderPrepayPlan(facts) {
+      const list = document.getElementById('prepayPlanList');
+      list.innerHTML = '';
+
+      if (state.prepayPlan.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Правил досрочек пока нет. Нажми «+ Добавить».</p>';
+      } else {
+        state.prepayPlan.forEach((rule) => {
+          const card = document.createElement('div');
+          card.className = 'rounded-2xl bg-slate-900/85 border border-slate-800 p-3 space-y-2';
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <select data-pp-field="mode" data-pp-id="${rule.id}" class="rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 px-2 py-1">
+                <option value="monthly" ${rule.mode === 'monthly' ? 'selected' : ''}>Ежемесячно</option>
+                <option value="once" ${rule.mode === 'once' ? 'selected' : ''}>Разово в мес.</option>
+              </select>
+              <button type="button" data-pp-del="${rule.id}" class="text-xs text-rose-400 hover:text-rose-300 px-1.5">✕</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[10px] text-slate-400">С мес.</label>
+                <input type="number" min="1" max="${state.terms.totalMonths}" value="${rule.fromMonth}" data-pp-field="fromMonth" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">По мес.</label>
+                <input type="number" min="1" max="${state.terms.totalMonths}" value="${rule.toMonth}" data-pp-field="toMonth" data-pp-id="${rule.id}" ${rule.mode === 'once' ? 'disabled' : ''} class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white disabled:opacity-40" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">Сумма</label>
+                <input type="number" min="0" step="50" value="${rule.amount}" data-pp-field="amount" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-emerald-300 font-semibold" />
+              </div>
+            </div>
+            <input type="text" value="${escapeHtml(rule.note)}" placeholder="Комментарий к правилу" data-pp-field="note" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 placeholder-slate-600" />
+          `;
+          list.appendChild(card);
+        });
+      }
+
+      list.querySelectorAll('[data-pp-field]').forEach((el) => {
+        el.addEventListener('change', () => {
+          const id = el.getAttribute('data-pp-id');
+          const field = el.getAttribute('data-pp-field');
+          const rule = state.prepayPlan.find(r => r.id === id);
+          if (!rule) return;
+          if (field === 'mode') rule.mode = el.value === 'once' ? 'once' : 'monthly';
+          else if (field === 'note') rule.note = el.value;
+          else if (field === 'amount') rule.amount = Math.max(0, Number(el.value) || 0);
+          else rule[field] = Math.max(1, parseInt(el.value, 10) || 1);
+          saveLocalAndScheduleGist();
+          refreshAll();
+        });
+      });
+
+      list.querySelectorAll('[data-pp-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-pp-del');
+          state.prepayPlan = state.prepayPlan.filter(r => r.id !== id);
+          saveLocalAndScheduleGist();
+          refreshAll();
+          showToast('Правило плана удалено');
+        });
+      });
+
+      document.getElementById('planNextMonthVal').textContent = fmtMoney(facts.plannedNextPrepay);
+    }
+
+    function renderTermsForm() {
+      document.getElementById('termPrincipal').value = state.terms.initialPrincipal;
+      document.getElementById('termMonths').value = state.terms.totalMonths;
+      document.getElementById('termStartDate').value = state.terms.startDate;
+      document.getElementById('termCurrency').value = state.terms.currency;
+      document.getElementById('opCurrencyLabel').textContent = state.terms.currency || 'BYN';
+
+      document.querySelectorAll('.paytype-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-paytype') === state.terms.paymentType;
+        btn.className = active
+          ? 'paytype-btn rounded-xl py-2.5 px-3 text-xs font-semibold bg-blue-600 text-white border border-blue-500 transition'
+          : 'paytype-btn rounded-xl py-2.5 px-3 text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700 transition';
+      });
+
+      const list = document.getElementById('ratePeriodsList');
+      list.innerHTML = '';
+
+      state.terms.ratePeriods.forEach((p, idx) => {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl bg-slate-900/85 border border-slate-800 p-3 space-y-2';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <input type="text" value="${escapeHtml(p.label || `Период ${idx + 1}`)}" data-rp-field="label" data-rp-id="${p.id}" class="bg-transparent text-xs font-semibold text-slate-200 focus:outline-none flex-1 min-w-0" />
+            ${state.terms.ratePeriods.length > 1 ? `<button type="button" data-rp-del="${p.id}" class="text-xs text-rose-400 hover:text-rose-300 px-1.5">✕</button>` : ''}
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[10px] text-slate-400">С мес.</label>
+              <input type="number" min="1" max="${state.terms.totalMonths}" value="${p.fromMonth}" data-rp-field="fromMonth" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400">По мес.</label>
+              <input type="number" min="1" max="${state.terms.totalMonths}" value="${p.toMonth}" data-rp-field="toMonth" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400">Ставка %</label>
+              <input type="number" min="0" step="0.05" value="${p.rate}" data-rp-field="rate" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-amber-300 font-semibold" />
+            </div>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-0.5">
+            <input type="checkbox" ${p.payPrincipal ? 'checked' : ''} data-rp-field="payPrincipal" data-rp-id="${p.id}" class="rounded accent-blue-500" />
+            <span>С оплатой основного долга (снимите для грейс / только %)</span>
+          </label>
+        `;
+        list.appendChild(card);
+      });
+
+      list.querySelectorAll('[data-rp-field]').forEach((el) => {
+        el.addEventListener('change', () => {
+          const id = el.getAttribute('data-rp-id');
+          const field = el.getAttribute('data-rp-field');
+          const period = state.terms.ratePeriods.find(r => r.id === id);
+          if (!period) return;
+          if (field === 'payPrincipal') period.payPrincipal = el.checked;
+          else if (field === 'label') period.label = el.value;
+          else if (field === 'rate') period.rate = Math.max(0, Number(el.value) || 0);
+          else period[field] = Math.max(1, parseInt(el.value, 10) || 1);
+        });
+      });
+
+      list.querySelectorAll('[data-rp-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-rp-del');
+          state.terms.ratePeriods = state.terms.ratePeriods.filter(r => r.id !== id);
+          renderTermsForm();
+        });
+      });
+    }
+
     function renderHistory(sortedOps) {
       const q = (document.getElementById('historySearch').value || '').trim().toLowerCase();
       const filter = document.getElementById('historyFilter').value;
 
-      const filtered = sortedOps.filter(op => {
+      const filtered = sortedOps.filter((op) => {
         if (filter === 'prepay' && !(op.prepay > 0)) return false;
         if (filter === 'interest' && !(op.interest > 0)) return false;
         if (!q) return true;
@@ -1121,19 +1154,12 @@
       const list = document.getElementById('historyList');
       list.innerHTML = '';
 
-      [...filtered].reverse().forEach(op => {
+      [...filtered].reverse().forEach((op) => {
         const isPrepay = (op.prepay || 0) > 0;
         const isInterest = (op.interest || 0) > 0;
-        const amountText = isPrepay
-          ? `-${fmtBYN(op.prepay)}`
-          : isInterest
-            ? fmtBYN(op.interest)
-            : '0,00 BYN';
-        const amountColor = isPrepay
-          ? 'text-emerald-400'
-          : isInterest
-            ? 'text-amber-300'
-            : 'text-slate-400';
+        const amount = isPrepay ? op.prepay : (isInterest ? op.interest : 0);
+        const amountText = isPrepay ? `-${fmtMoney(op.prepay)}` : isInterest ? fmtMoney(op.interest) : fmtMoney(0);
+        const amountColor = isPrepay ? 'text-emerald-400' : isInterest ? 'text-amber-300' : 'text-slate-400';
         const badgeText = isPrepay ? 'Досрочное' : isInterest ? 'Проценты' : 'Событие';
 
         const card = document.createElement('div');
@@ -1141,15 +1167,15 @@
         card.innerHTML = `
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <span class="text-xs font-semibold tabular-nums text-slate-200">${op.date}</span>
+              <span class="text-xs font-semibold tabular-nums text-slate-200">${escapeHtml(op.date)}</span>
               <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">${badgeText}</span>
             </div>
-            <p class="text-xs text-slate-400 truncate mt-1">${op.comment || 'Без комментария'}</p>
+            <p class="text-xs text-slate-400 truncate mt-1">${escapeHtml(op.comment || 'Без комментария')}</p>
           </div>
           <div class="flex items-center gap-2.5 shrink-0">
             <span class="text-sm font-bold tabular-nums ${amountColor}">${amountText}</span>
             ${op.id !== 'op-01' ? `
-              <button type="button" data-del="${op.id}" aria-label="Удалить" class="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs flex items-center justify-center transition">
+              <button type="button" data-del-id="${op.id}" data-del-date="${escapeHtml(op.date)}" data-del-amt="${amountText}" aria-label="Удалить" class="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs flex items-center justify-center transition">
                 ✕
               </button>
             ` : ''}
@@ -1158,101 +1184,189 @@
         list.appendChild(card);
       });
 
-      list.querySelectorAll('[data-del]').forEach(btn => {
+      list.querySelectorAll('[data-del-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const id = btn.getAttribute('data-del');
-          state.ops = state.ops.filter(o => o.id !== id);
-          saveState();
-          refreshAll();
-          showToast('Операция удалена');
+          state.pendingDeleteId = btn.getAttribute('data-del-id');
+          const d = btn.getAttribute('data-del-date');
+          const amt = btn.getAttribute('data-del-amt');
+          document.getElementById('confirmDeleteDetails').textContent = `Дата: ${d} · Сумма: ${amt}. Действие пересчитает график и обновит Gist.`;
+          document.getElementById('confirmDeleteModal').classList.remove('hidden');
         });
       });
     }
 
-    /** Обновление всех экранов */
     function refreshAll() {
-      const facts = computeFactsAndWMA();
-      const schedule = buildSchedule60(facts);
+      const facts = computeFacts();
+      const schedule = buildSchedule(facts);
 
-      // Главный
-      document.getElementById('kpiPrincipal').textContent = fmtBYN(facts.currentPrincipal);
+      document.getElementById('headerMeta').textContent = `${state.terms.currency} · База 30/360`;
+      document.getElementById('kpiPrincipal').textContent = fmtMoney(facts.currentPrincipal);
+      document.getElementById('kpiPhaseBadge').textContent = `${facts.activePeriod.label} ${Number(facts.activePeriod.rate).toFixed(2)}%`;
+      document.getElementById('kpiProgressLabel').textContent = `Погашено от ${fmtMoney(state.terms.initialPrincipal, false)}`;
       document.getElementById('kpiProgressPct').textContent = `${facts.progressPct.toFixed(1)}%`;
       document.getElementById('kpiProgressBar').style.width = `${facts.progressPct}%`;
-      document.getElementById('kpiPrepaid').textContent = fmtBYN(facts.totalPrepaid);
-      document.getElementById('kpiPaidInterest').textContent = fmtBYN(facts.totalPaidInterest);
+      document.getElementById('kpiPrepaid').textContent = fmtMoney(facts.totalPrepaid);
+      document.getElementById('kpiPaidInterest').textContent = fmtMoney(facts.totalPaidInterest);
 
-      const prevForecast = (68999.98) * CONTRACT.graceRate * (30 / 360);
-      const diff = facts.nextMonthInterest - prevForecast;
-      document.getElementById('nextInterestVal').textContent = fmtBYN(facts.nextMonthInterest);
-      document.getElementById('nextInterestDelta').textContent =
-        Math.abs(diff) < 0.01 ? 'база актуальна' : (diff < 0 ? `${fmtBYN(diff)} к базе` : `+${fmtBYN(diff)} к базе`);
-      document.getElementById('annuityForecast').textContent = `${fmtBYN(facts.annuityForecast)}/мес`;
+      document.getElementById('nextInterestVal').textContent = fmtMoney(facts.nextMonthInterest);
+      document.getElementById('nextInterestDelta').textContent = `ставка ${Number(facts.activePeriod.rate).toFixed(2)}%`;
+      document.getElementById('nextPlanPaymentVal').textContent = `${fmtMoney(facts.nextMandatoryPayment)}/мес`;
+      document.getElementById('paymentTypeLabel').textContent = state.terms.paymentType === 'diff' ? 'Дифференциал' : 'Аннуитет';
 
-      const closeLabel = schedule.closeMonth ? `${schedule.closeMonth}-й мес.` : '> 60 мес.';
-      document.getElementById('wmaPayoffBadge').textContent = `Закрытие: ${closeLabel}`;
+      const closeLabel = schedule.closeMonth ? `${schedule.closeMonth}-й мес.` : `> ${state.terms.totalMonths} мес.`;
+      document.getElementById('planPayoffBadge').textContent = `Закрытие: ${closeLabel}`;
+      document.getElementById('chartTitle').textContent = `Платежи и проценты (${state.chartRange === 'all' ? state.terms.totalMonths : state.chartRange} мес.)`;
 
-      // Детали и WMA
-      document.getElementById('wmaForecastVal').textContent = fmtBYN(facts.wmaPrepay);
-      document.getElementById('wmaMonthsSummary').textContent =
-        `Окт: ${fmtBYN(facts.vals[0], false)} · Ноя: ${fmtBYN(facts.vals[1], false)} · Дек: ${fmtBYN(facts.vals[2], false)}`;
-      document.getElementById('cmpNoPrepayInt').textContent = fmtBYN(schedule.intBase);
-      document.getElementById('cmpWmaInt').textContent = fmtBYN(schedule.intWma);
-      document.getElementById('cmpSavedInt').textContent = fmtBYN(schedule.savedInterest);
+      // Детали: сравнение
+      document.getElementById('cmpNoPrepayInt').textContent = fmtMoney(schedule.intBase);
+      document.getElementById('cmpPlanInt').textContent = fmtMoney(schedule.intPlan);
+      document.getElementById('cmpSavedInt').textContent = fmtMoney(schedule.savedInterest);
       document.getElementById('cmpCloseMonth').textContent = closeLabel;
 
-      // График и история
+      renderPrepayPlan(facts);
       renderChart(schedule);
       renderHistory(facts.sorted);
     }
 
-    /** Переключение вкладок */
     function switchTab(tabName) {
       state.activeTab = tabName;
-      ['home', 'wma', 'history'].forEach(t => {
+      ['home', 'details', 'terms', 'history'].forEach((t) => {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
       });
-      document.querySelectorAll('.nav-btn').forEach(btn => {
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
         const active = btn.getAttribute('data-tab') === tabName;
         btn.classList.toggle('text-blue-400', active);
         btn.classList.toggle('text-slate-400', !active);
       });
+      if (tabName === 'terms') renderTermsForm();
+      if (tabName === 'home') refreshAll();
     }
 
-    /** Модалка внесения платежа */
-    function openModal() {
-      const modal = document.getElementById('paymentModal');
-      const sheet = document.getElementById('paymentSheet');
-      document.getElementById('opDate').value = new Date().toISOString().slice(0, 10);
+    function openSheet(modalId, sheetId) {
+      const modal = document.getElementById(modalId);
+      const sheet = document.getElementById(sheetId);
       modal.classList.remove('hidden');
       requestAnimationFrame(() => sheet.classList.remove('translate-y-full'));
     }
 
-    function closeModal() {
-      const modal = document.getElementById('paymentModal');
-      const sheet = document.getElementById('paymentSheet');
+    function closeSheet(modalId, sheetId) {
+      const modal = document.getElementById(modalId);
+      const sheet = document.getElementById(sheetId);
       sheet.classList.add('translate-y-full');
       setTimeout(() => modal.classList.add('hidden'), 260);
     }
 
-    /** Инициализация событий */
+    function loadGistFields() {
+      document.getElementById('gistTokenInput').value = localStorage.getItem(STORAGE_KEYS.gistToken) || '';
+      document.getElementById('gistIdInput').value = localStorage.getItem(STORAGE_KEYS.gistId) || '';
+    }
+
+    async function gistPush(isAuto = false) {
+      const token = (document.getElementById('gistTokenInput')?.value || localStorage.getItem(STORAGE_KEYS.gistToken) || '').trim();
+      let gistId = (document.getElementById('gistIdInput')?.value || localStorage.getItem(STORAGE_KEYS.gistId) || '').trim();
+      if (!token) {
+        if (!isAuto) showToast('Вставь GitHub Token с правом gist', true);
+        return;
+      }
+      localStorage.setItem(STORAGE_KEYS.gistToken, token);
+      if (!isAuto) setCloudStatus('syncing', 'GitHub Gist · Сохранение...', 'Отправка JSON в Gist');
+
+      const payload = buildBackupPayload();
+      const body = {
+        description: 'Credit Tracker BYN Backup',
+        public: false,
+        files: { [GIST_FILENAME]: { content: JSON.stringify(payload, null, 2) } }
+      };
+
+      try {
+        const url = gistId ? `https://api.github.com/gists/${encodeURIComponent(gistId)}` : 'https://api.github.com/gists';
+        const res = await fetch(url, {
+          method: gistId ? 'PATCH' : 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+
+        gistId = data.id;
+        localStorage.setItem(STORAGE_KEYS.gistId, gistId);
+        const idInput = document.getElementById('gistIdInput');
+        if (idInput) idInput.value = gistId;
+        setCloudStatus('ok', 'Синхронизировано', `Gist ${gistId.slice(0, 8)}...`);
+        if (!isAuto) showToast('Бекап сохранён в приватный Gist');
+      } catch (err) {
+        setCloudStatus('error', 'Ошибка Gist', err.message || 'Не удалось сохранить');
+        if (!isAuto) showToast(`Gist: ${err.message}`, true);
+      }
+    }
+
+    async function gistPull() {
+      const token = (document.getElementById('gistTokenInput')?.value || localStorage.getItem(STORAGE_KEYS.gistToken) || '').trim();
+      const gistId = (document.getElementById('gistIdInput')?.value || localStorage.getItem(STORAGE_KEYS.gistId) || '').trim();
+      if (!token || !gistId) {
+        showToast('Нужны GitHub Token и Gist ID', true);
+        return;
+      }
+      localStorage.setItem(STORAGE_KEYS.gistToken, token);
+      localStorage.setItem(STORAGE_KEYS.gistId, gistId);
+      setCloudStatus('syncing', 'GitHub Gist · Загрузка...', `Gist ${gistId.slice(0, 8)}...`);
+
+      try {
+        const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github+json'
+          }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+
+        const file = data.files?.[GIST_FILENAME] || Object.values(data.files || {})[0];
+        if (!file || !file.content) throw new Error('В Gist не найден JSON-файл');
+
+        const parsed = JSON.parse(file.content);
+        if (Array.isArray(parsed.operations)) state.ops = parsed.operations;
+        if (parsed.terms) state.terms = normalizeTerms(parsed.terms);
+        if (parsed.prepayPlan) state.prepayPlan = normalizePlan(parsed.prepayPlan);
+        if (parsed.updatedAt) state.updatedAt = parsed.updatedAt;
+
+        saveLocalAndScheduleGist(true);
+        renderTermsForm();
+        refreshAll();
+        setCloudStatus('ok', 'Синхронизировано', `Загружено из ${gistId.slice(0, 8)}...`);
+        showToast('Данные загружены из Gist');
+      } catch (err) {
+        setCloudStatus('error', 'Ошибка Gist', err.message || 'Не удалось загрузить');
+        showToast(`Gist: ${err.message}`, true);
+      }
+    }
+
     function bindEvents() {
-      document.querySelectorAll('.nav-btn').forEach(btn => {
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
       });
 
-      document.getElementById('btnOpenModal').addEventListener('click', openModal);
-      document.getElementById('btnCloseModal').addEventListener('click', closeModal);
+      // Платежи
+      document.getElementById('btnOpenModal').addEventListener('click', () => {
+        document.getElementById('opDate').value = new Date().toISOString().slice(0, 10);
+        openSheet('paymentModal', 'paymentSheet');
+      });
+      document.getElementById('btnCloseModal').addEventListener('click', () => closeSheet('paymentModal', 'paymentSheet'));
       document.getElementById('paymentModal').addEventListener('click', (e) => {
-        if (e.target.id === 'paymentModal') closeModal();
+        if (e.target.id === 'paymentModal') closeSheet('paymentModal', 'paymentSheet');
       });
 
-      document.querySelectorAll('.type-pill').forEach(pill => {
+      document.querySelectorAll('.type-pill').forEach((pill) => {
         pill.addEventListener('click', () => {
           const type = pill.getAttribute('data-type');
           document.getElementById('opType').value = type;
-          document.querySelectorAll('.type-pill').forEach(p => {
-            const isSel = p.getAttribute('data-type') === type;
-            p.className = isSel
+          document.querySelectorAll('.type-pill').forEach((p) => {
+            const sel = p.getAttribute('data-type') === type;
+            p.className = sel
               ? 'type-pill rounded-xl py-2.5 px-3 text-xs font-semibold bg-blue-600 text-white border border-blue-500 transition'
               : 'type-pill rounded-xl py-2.5 px-3 text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700 transition';
           });
@@ -1280,108 +1394,121 @@
           comment: comment || (type === 'prepay' ? 'Досрочка' : 'Оплата процентов')
         });
 
-        saveState();
+        saveLocalAndScheduleGist();
         refreshAll();
-        closeModal();
+        closeSheet('paymentModal', 'paymentSheet');
         document.getElementById('paymentForm').reset();
         showToast('Платёж добавлен и пересчитан');
       });
 
-      // Веса WMA
-      ['wMonth1', 'wMonth2', 'wMonth3'].forEach((id, idx) => {
-        const el = document.getElementById(id);
-        el.value = state.weights[idx];
-        el.addEventListener('input', () => {
-          state.weights[idx] = Math.max(0, Number(el.value) || 0);
-          saveState();
+      // Подтверждение удаления
+      document.getElementById('btnCancelDelete').addEventListener('click', () => {
+        state.pendingDeleteId = null;
+        document.getElementById('confirmDeleteModal').classList.add('hidden');
+      });
+      document.getElementById('btnConfirmDelete').addEventListener('click', () => {
+        if (!state.pendingDeleteId) return;
+        state.ops = state.ops.filter(o => o.id !== state.pendingDeleteId);
+        state.pendingDeleteId = null;
+        document.getElementById('confirmDeleteModal').classList.add('hidden');
+        saveLocalAndScheduleGist();
+        refreshAll();
+        showToast('Операция удалена');
+      });
+
+      // Диапазон и зум графика
+      document.querySelectorAll('.chart-range-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.chartRange = btn.getAttribute('data-range');
+          document.querySelectorAll('.chart-range-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition'
+              : 'chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 transition';
+          });
           refreshAll();
         });
       });
-
-      document.getElementById('btnNormWeights').addEventListener('click', () => {
-        const sum = state.weights.reduce((a, b) => a + b, 0);
-        if (sum <= 0) {
-          state.weights = [...DEFAULT_WEIGHTS];
-        } else {
-          state.weights = state.weights.map(w => Math.round((w / sum) * 100));
-        }
-        ['wMonth1', 'wMonth2', 'wMonth3'].forEach((id, i) => {
-          document.getElementById(id).value = state.weights[i];
-        });
-        saveState();
+      document.getElementById('btnZoomIn').addEventListener('click', () => {
+        state.chartZoom = Math.min(3, +(state.chartZoom + 0.35).toFixed(2));
         refreshAll();
-        showToast('Веса нормализованы к 100%');
+      });
+      document.getElementById('btnZoomOut').addEventListener('click', () => {
+        state.chartZoom = Math.max(1, +(state.chartZoom - 0.35).toFixed(2));
+        refreshAll();
+      });
+      document.getElementById('btnZoomReset').addEventListener('click', () => {
+        state.chartZoom = 1;
+        document.getElementById('chartScrollWrap').scrollLeft = 0;
+        refreshAll();
+      });
+
+      // План досрочных погашений
+      document.getElementById('btnAddPlanRule').addEventListener('click', () => {
+        state.prepayPlan.push({
+          id: `pp-${Date.now()}`,
+          fromMonth: 5,
+          toMonth: 24,
+          amount: 1000,
+          mode: 'monthly',
+          note: ''
+        });
+        saveLocalAndScheduleGist();
+        refreshAll();
+      });
+
+      // Условия кредита
+      document.querySelectorAll('.paytype-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.terms.paymentType = btn.getAttribute('data-paytype') === 'diff' ? 'diff' : 'annuity';
+          renderTermsForm();
+        });
+      });
+
+      document.getElementById('btnAddRatePeriod').addEventListener('click', () => {
+        const last = state.terms.ratePeriods[state.terms.ratePeriods.length - 1];
+        const nextFrom = last ? Math.min(state.terms.totalMonths, last.toMonth + 1) : 1;
+        state.terms.ratePeriods.push({
+          id: `rp-${Date.now()}`,
+          fromMonth: nextFrom,
+          toMonth: state.terms.totalMonths,
+          rate: 13.9,
+          payPrincipal: true,
+          label: `Период ${state.terms.ratePeriods.length + 1}`
+        });
+        renderTermsForm();
+      });
+
+      document.getElementById('btnSaveTerms').addEventListener('click', () => {
+        state.terms.initialPrincipal = Math.max(1, Number(document.getElementById('termPrincipal').value) || DEFAULT_TERMS.initialPrincipal);
+        state.terms.totalMonths = Math.max(1, Math.min(600, parseInt(document.getElementById('termMonths').value, 10) || DEFAULT_TERMS.totalMonths));
+        state.terms.startDate = document.getElementById('termStartDate').value || DEFAULT_TERMS.startDate;
+        state.terms.currency = (document.getElementById('termCurrency').value || 'BYN').trim().toUpperCase().slice(0, 6);
+        state.terms.ratePeriods.sort((a, b) => a.fromMonth - b.fromMonth);
+
+        saveLocalAndScheduleGist();
+        refreshAll();
+        showToast('Условия кредита сохранены');
       });
 
       // Сброс к факту
       document.getElementById('btnQuickReset').addEventListener('click', () => {
         state.ops = structuredClone(INITIAL_OPERATIONS);
-        state.weights = [...DEFAULT_WEIGHTS];
-        ['wMonth1', 'wMonth2', 'wMonth3'].forEach((id, i) => {
-          document.getElementById(id).value = state.weights[i];
-        });
-        saveState();
+        state.terms = structuredClone(DEFAULT_TERMS);
+        state.prepayPlan = structuredClone(DEFAULT_PREPAY_PLAN);
+        saveLocalAndScheduleGist();
+        renderTermsForm();
         refreshAll();
         showToast('Данные сброшены к факту (01.01.2027)');
       });
 
       // Поиск и фильтр истории
-      document.getElementById('historySearch').addEventListener('input', () => {
-        refreshAll();
-      });
-      document.getElementById('historyFilter').addEventListener('change', () => {
-        refreshAll();
-      });
+      document.getElementById('historySearch').addEventListener('input', refreshAll);
+      document.getElementById('historyFilter').addEventListener('change', refreshAll);
 
-      // Копирование последней строки для Google Таблицы
-      document.getElementById('btnCopyRow').addEventListener('click', () => {
-        const sorted = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
-        const last = sorted[sorted.length - 1];
-        if (!last) return;
-        const typeLabel = last.prepay > 0 ? 'Досрочное погашение' : 'Оплата процентов';
-        const tsv = `${new Date().toISOString()}\t${last.date}\t${typeLabel}\t${(last.prepay || 0).toFixed(2)}\t${(last.interest || 0).toFixed(2)}\t${last.comment || ''}`;
-        const ta = document.createElement('textarea');
-        ta.value = tsv;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        showToast('Строка скопирована для Google Таблицы');
-      });
-
-      // Экспорт CSV
-      document.getElementById('btnExportCsv').addEventListener('click', () => {
-        const sorted = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
-        const header = 'date,type,prepay_byn,interest_byn,comment';
-        const rows = sorted.map(o =>
-          `${o.date},${o.type},${(o.prepay || 0).toFixed(2)},${(o.interest || 0).toFixed(2)},"${(o.comment || '').replace(/"/g, '""')}"`
-        );
-        const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'credit-history-byn.csv';
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast('CSV-файл скачан');
-      });
-
-      // Экспорт полного JSON-бекапа
+      // Экспорт / Импорт JSON
       document.getElementById('btnExportJson').addEventListener('click', () => {
-        const payload = {
-          updatedAt: state.updatedAt,
-          operations: state.ops,
-          weights: state.weights,
-          params: {
-            currency: CONTRACT.currency,
-            initialPrincipal: CONTRACT.initialPrincipal,
-            totalMonths: CONTRACT.totalMonths,
-            graceMonths: CONTRACT.graceMonths,
-            graceRate: CONTRACT.graceRate,
-            mainRate: CONTRACT.mainRate
-          }
-        };
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const blob = new Blob([JSON.stringify(buildBackupPayload(), null, 2)], { type: 'application/json;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -1391,168 +1518,64 @@
         showToast('JSON-бекап скачан');
       });
 
-      // Импорт JSON-бекапа
       const importInput = document.getElementById('importJsonFile');
       document.getElementById('btnImportJsonTrigger').addEventListener('click', () => importInput.click());
       importInput.addEventListener('change', async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         try {
-          const text = await file.text();
-          const parsed = JSON.parse(text);
+          const parsed = JSON.parse(await file.text());
           if (!Array.isArray(parsed.operations)) {
             showToast('В JSON нет массива operations', true);
             return;
           }
           state.ops = parsed.operations;
-          if (Array.isArray(parsed.weights) && parsed.weights.length === 3) {
-            state.weights = parsed.weights.map(n => Math.max(0, Number(n) || 0));
-          }
+          if (parsed.terms) state.terms = normalizeTerms(parsed.terms);
+          if (parsed.prepayPlan) state.prepayPlan = normalizePlan(parsed.prepayPlan);
           if (parsed.updatedAt) state.updatedAt = parsed.updatedAt;
-          saveState();
-          window.CreditTrackerSaveAndRefresh();
+          saveLocalAndScheduleGist(true);
+          renderTermsForm();
+          refreshAll();
           showToast('JSON-бекап импортирован');
-        } catch (err) {
+        } catch (_) {
           showToast('Ошибка чтения JSON-файла', true);
         } finally {
           importInput.value = '';
         }
+      });
+
+      // Модалка Gist
+      document.getElementById('btnOpenCloud').addEventListener('click', () => {
+        loadGistFields();
+        openSheet('cloudModal', 'cloudSheet');
+      });
+      document.getElementById('btnCloseCloud').addEventListener('click', () => closeSheet('cloudModal', 'cloudSheet'));
+      document.getElementById('cloudModal').addEventListener('click', (e) => {
+        if (e.target.id === 'cloudModal') closeSheet('cloudModal', 'cloudSheet');
+      });
+      document.getElementById('btnGistPush').addEventListener('click', () => gistPush(false));
+      document.getElementById('btnGistPull').addEventListener('click', gistPull);
+      document.getElementById('btnClearGist').addEventListener('click', () => {
+        clearTimeout(state.gistTimer);
+        localStorage.removeItem(STORAGE_KEYS.gistToken);
+        localStorage.removeItem(STORAGE_KEYS.gistId);
+        loadGistFields();
+        setCloudStatus('local', 'Локально · Gist не настроен', 'Автосохранение отключено');
+        showToast('Данные Gist очищены из браузера');
       });
     }
 
     window.addEventListener('DOMContentLoaded', () => {
       loadState();
       bindEvents();
+      renderTermsForm();
+      const hasGist = !!(localStorage.getItem(STORAGE_KEYS.gistToken) && localStorage.getItem(STORAGE_KEYS.gistId));
+      if (hasGist) {
+        setCloudStatus('ok', 'GitHub Gist подключён', 'Автосохранение активно');
+      } else {
+        setCloudStatus('local', 'Локально · Gist не настроен', 'Нажми для настройки GitHub Gist и бекапа');
+      }
       refreshAll();
-    });
-
-    // === GitHub Gist Sync (токен и Gist ID хранятся только в localStorage) ===
-    const GIST_TOKEN_KEY = 'credit_tracker_byn_gist_token_v1';
-    const GIST_ID_KEY = 'credit_tracker_byn_gist_id_v1';
-    const GIST_FILENAME = 'credit-tracker-backup.json';
-
-    function loadGistFields() {
-      const tokenEl = document.getElementById('gistTokenInput');
-      const idEl = document.getElementById('gistIdInput');
-      if (tokenEl) tokenEl.value = localStorage.getItem(GIST_TOKEN_KEY) || '';
-      if (idEl) idEl.value = localStorage.getItem(GIST_ID_KEY) || '';
-    }
-
-    function updateGistStatusBadge(ok, text, sub) {
-      const dot = document.getElementById('cloudDot');
-      const lbl = document.getElementById('cloudStatusLabel');
-      const subLbl = document.getElementById('cloudSubLabel');
-      const badge = document.getElementById('cloudModalBadge');
-      if (dot) dot.className = `h-2.5 w-2.5 rounded-full shrink-0 ${ok ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-rose-500'}`;
-      if (lbl) lbl.textContent = text;
-      if (subLbl) subLbl.textContent = sub;
-      if (badge) badge.textContent = text;
-    }
-
-    async function gistPush() {
-      const token = document.getElementById('gistTokenInput').value.trim();
-      let gistId = document.getElementById('gistIdInput').value.trim();
-      if (!token) {
-        showToast('Вставь GitHub Token с правом gist', true);
-        return;
-      }
-      localStorage.setItem(GIST_TOKEN_KEY, token);
-
-      state.updatedAt = new Date().toISOString();
-      const payload = {
-        updatedAt: state.updatedAt,
-        operations: state.ops,
-        weights: state.weights,
-        params: {
-          currency: CONTRACT.currency,
-          initialPrincipal: CONTRACT.initialPrincipal,
-          totalMonths: CONTRACT.totalMonths,
-          graceMonths: CONTRACT.graceMonths,
-          graceRate: CONTRACT.graceRate,
-          mainRate: CONTRACT.mainRate
-        }
-      };
-
-      const body = {
-        description: 'Credit Tracker BYN Backup',
-        public: false,
-        files: {
-          [GIST_FILENAME]: { content: JSON.stringify(payload, null, 2) }
-        }
-      };
-
-      try {
-        const url = gistId ? `https://api.github.com/gists/${encodeURIComponent(gistId)}` : 'https://api.github.com/gists';
-        const res = await fetch(url, {
-          method: gistId ? 'PATCH' : 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Accept': 'application/vnd.github+json',
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(body)
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-
-        gistId = data.id;
-        localStorage.setItem(GIST_ID_KEY, gistId);
-        document.getElementById('gistIdInput').value = gistId;
-        window.CreditTrackerSaveAndRefresh();
-        updateGistStatusBadge(true, 'GitHub Gist · Сохранено', `ID: ${gistId.slice(0, 8)}...`);
-        showToast('Бекап сохранён в приватный Gist');
-      } catch (err) {
-        updateGistStatusBadge(false, 'Ошибка GitHub Gist', err.message || 'Не удалось сохранить');
-        showToast(`Gist: ${err.message}`, true);
-      }
-    }
-
-    async function gistPull() {
-      const token = document.getElementById('gistTokenInput').value.trim();
-      const gistId = document.getElementById('gistIdInput').value.trim();
-      if (!token || !gistId) {
-        showToast('Нужны GitHub Token и Gist ID', true);
-        return;
-      }
-      localStorage.setItem(GIST_TOKEN_KEY, token);
-      localStorage.setItem(GIST_ID_KEY, gistId);
-
-      try {
-        const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Accept': 'application/vnd.github+json'
-          }
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-
-        const file = data.files?.[GIST_FILENAME] || Object.values(data.files || {})[0];
-        if (!file || !file.content) throw new Error('В Gist не найден JSON-файл');
-
-        const parsed = JSON.parse(file.content);
-        if (Array.isArray(parsed.operations)) state.ops = parsed.operations;
-        if (Array.isArray(parsed.weights) && parsed.weights.length === 3) {
-          state.weights = parsed.weights.map(n => Math.max(0, Number(n) || 0));
-        }
-        state.updatedAt = parsed.updatedAt || new Date().toISOString();
-        window.CreditTrackerSaveAndRefresh();
-        updateGistStatusBadge(true, 'GitHub Gist · Загружено', `ID: ${gistId.slice(0, 8)}...`);
-        showToast('Данные загружены из Gist');
-      } catch (err) {
-        updateGistStatusBadge(false, 'Ошибка GitHub Gist', err.message || 'Не удалось загрузить');
-        showToast(`Gist: ${err.message}`, true);
-      }
-    }
-
-    document.getElementById('btnOpenCloud')?.addEventListener('click', loadGistFields);
-    document.getElementById('btnGistPush')?.addEventListener('click', gistPush);
-    document.getElementById('btnGistPull')?.addEventListener('click', gistPull);
-    document.getElementById('btnClearGist')?.addEventListener('click', () => {
-      localStorage.removeItem(GIST_TOKEN_KEY);
-      localStorage.removeItem(GIST_ID_KEY);
-      loadGistFields();
-      showToast('Данные Gist очищены из браузера');
     });
   </script>
 </body>
