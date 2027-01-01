@@ -444,6 +444,27 @@
           Сохранить и подключить Firebase
         </button>
       </div>
+
+      <!-- Синхронизация через личный GitHub Gist (токен хранится только локально) -->
+      <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-200">GitHub Gist (личный бекап)</span>
+          <button id="btnClearGist" type="button" class="text-[11px] text-rose-400 hover:text-rose-300">Очистить</button>
+        </div>
+        <input id="gistTokenInput" type="password" autocomplete="off" placeholder="GitHub Token (право: gist)" class="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-blue-500" />
+        <input id="gistIdInput" type="text" autocomplete="off" placeholder="Gist ID (оставь пустым для автосоздания)" class="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-blue-500" />
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnGistPush" type="button" class="rounded-xl py-2.5 px-3 text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-500 transition">
+            Сохранить в Gist
+          </button>
+          <button id="btnGistPull" type="button" class="rounded-xl py-2.5 px-3 text-xs font-semibold bg-blue-600 text-white hover:bg-blue-500 transition">
+            Загрузить из Gist
+          </button>
+        </div>
+        <p class="text-[10px] text-slate-400 leading-relaxed">
+          Токен хранится только в localStorage твоего браузера и никуда не отправляется, кроме api.github.com.
+        </p>
+      </div>
     </div>
   </div>
 
@@ -1403,6 +1424,135 @@
       loadState();
       bindEvents();
       refreshAll();
+    });
+
+    // === GitHub Gist Sync (токен и Gist ID хранятся только в localStorage) ===
+    const GIST_TOKEN_KEY = 'credit_tracker_byn_gist_token_v1';
+    const GIST_ID_KEY = 'credit_tracker_byn_gist_id_v1';
+    const GIST_FILENAME = 'credit-tracker-backup.json';
+
+    function loadGistFields() {
+      const tokenEl = document.getElementById('gistTokenInput');
+      const idEl = document.getElementById('gistIdInput');
+      if (tokenEl) tokenEl.value = localStorage.getItem(GIST_TOKEN_KEY) || '';
+      if (idEl) idEl.value = localStorage.getItem(GIST_ID_KEY) || '';
+    }
+
+    function updateGistStatusBadge(ok, text, sub) {
+      const dot = document.getElementById('cloudDot');
+      const lbl = document.getElementById('cloudStatusLabel');
+      const subLbl = document.getElementById('cloudSubLabel');
+      const badge = document.getElementById('cloudModalBadge');
+      if (dot) dot.className = `h-2.5 w-2.5 rounded-full shrink-0 ${ok ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-rose-500'}`;
+      if (lbl) lbl.textContent = text;
+      if (subLbl) subLbl.textContent = sub;
+      if (badge) badge.textContent = text;
+    }
+
+    async function gistPush() {
+      const token = document.getElementById('gistTokenInput').value.trim();
+      let gistId = document.getElementById('gistIdInput').value.trim();
+      if (!token) {
+        showToast('Вставь GitHub Token с правом gist', true);
+        return;
+      }
+      localStorage.setItem(GIST_TOKEN_KEY, token);
+
+      state.updatedAt = new Date().toISOString();
+      const payload = {
+        updatedAt: state.updatedAt,
+        operations: state.ops,
+        weights: state.weights,
+        params: {
+          currency: CONTRACT.currency,
+          initialPrincipal: CONTRACT.initialPrincipal,
+          totalMonths: CONTRACT.totalMonths,
+          graceMonths: CONTRACT.graceMonths,
+          graceRate: CONTRACT.graceRate,
+          mainRate: CONTRACT.mainRate
+        }
+      };
+
+      const body = {
+        description: 'Credit Tracker BYN Backup',
+        public: false,
+        files: {
+          [GIST_FILENAME]: { content: JSON.stringify(payload, null, 2) }
+        }
+      };
+
+      try {
+        const url = gistId ? `https://api.github.com/gists/${encodeURIComponent(gistId)}` : 'https://api.github.com/gists';
+        const res = await fetch(url, {
+          method: gistId ? 'PATCH' : 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+
+        gistId = data.id;
+        localStorage.setItem(GIST_ID_KEY, gistId);
+        document.getElementById('gistIdInput').value = gistId;
+        window.CreditTrackerSaveAndRefresh();
+        updateGistStatusBadge(true, 'GitHub Gist · Сохранено', `ID: ${gistId.slice(0, 8)}...`);
+        showToast('Бекап сохранён в приватный Gist');
+      } catch (err) {
+        updateGistStatusBadge(false, 'Ошибка GitHub Gist', err.message || 'Не удалось сохранить');
+        showToast(`Gist: ${err.message}`, true);
+      }
+    }
+
+    async function gistPull() {
+      const token = document.getElementById('gistTokenInput').value.trim();
+      const gistId = document.getElementById('gistIdInput').value.trim();
+      if (!token || !gistId) {
+        showToast('Нужны GitHub Token и Gist ID', true);
+        return;
+      }
+      localStorage.setItem(GIST_TOKEN_KEY, token);
+      localStorage.setItem(GIST_ID_KEY, gistId);
+
+      try {
+        const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github+json'
+          }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+
+        const file = data.files?.[GIST_FILENAME] || Object.values(data.files || {})[0];
+        if (!file || !file.content) throw new Error('В Gist не найден JSON-файл');
+
+        const parsed = JSON.parse(file.content);
+        if (Array.isArray(parsed.operations)) state.ops = parsed.operations;
+        if (Array.isArray(parsed.weights) && parsed.weights.length === 3) {
+          state.weights = parsed.weights.map(n => Math.max(0, Number(n) || 0));
+        }
+        state.updatedAt = parsed.updatedAt || new Date().toISOString();
+        window.CreditTrackerSaveAndRefresh();
+        updateGistStatusBadge(true, 'GitHub Gist · Загружено', `ID: ${gistId.slice(0, 8)}...`);
+        showToast('Данные загружены из Gist');
+      } catch (err) {
+        updateGistStatusBadge(false, 'Ошибка GitHub Gist', err.message || 'Не удалось загрузить');
+        showToast(`Gist: ${err.message}`, true);
+      }
+    }
+
+    document.getElementById('btnOpenCloud')?.addEventListener('click', loadGistFields);
+    document.getElementById('btnGistPush')?.addEventListener('click', gistPush);
+    document.getElementById('btnGistPull')?.addEventListener('click', gistPull);
+    document.getElementById('btnClearGist')?.addEventListener('click', () => {
+      localStorage.removeItem(GIST_TOKEN_KEY);
+      localStorage.removeItem(GIST_ID_KEY);
+      loadGistFields();
+      showToast('Данные Gist очищены из браузера');
     });
   </script>
 </body>
