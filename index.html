@@ -78,7 +78,6 @@
     .tabular-nums {
       font-variant-numeric: tabular-nums;
     }
-    /* Фикс нативного input[type="date"] на iOS Safari / Dynamic Island */
     .ios-date-input {
       display: block;
       width: 100%;
@@ -87,6 +86,11 @@
       -webkit-appearance: none;
       appearance: none;
       min-height: 44px;
+    }
+    .chart-gesture-area {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -100,7 +104,7 @@
 
   <!-- Основной контейнер -->
   <div class="mx-auto w-full max-w-md min-h-screen flex flex-col safe-bottom px-4 safe-top-pad">
-    <!-- Шапка -->
+    <!-- Шапка (без кнопки «Сбросить к факту») -->
     <header class="flex items-center justify-between gap-2 mb-3">
       <div class="min-w-0">
         <div class="flex items-center gap-2">
@@ -109,9 +113,6 @@
         </div>
         <h1 class="text-xl font-bold tracking-tight mt-0.5 truncate">Кредитный трекер</h1>
       </div>
-      <button id="btnQuickReset" type="button" class="rounded-xl px-3 py-2 text-xs font-medium bg-slate-800/80 hover:bg-slate-700/80 active:scale-95 text-slate-200 border border-slate-700/70 transition shrink-0">
-        Сбросить к факту
-      </button>
     </header>
 
     <!-- Компактный статус GitHub Gist / Локального режима -->
@@ -133,55 +134,55 @@
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <p class="text-xs font-medium text-slate-400">Остаток основного долга</p>
-            <p id="kpiPrincipal" class="text-3xl font-extrabold tracking-tight tabular-nums mt-1">66 999,98 BYN</p>
+            <p id="kpiPrincipal" class="text-3xl font-extrabold tracking-tight tabular-nums mt-1">0,00 BYN</p>
           </div>
           <span id="kpiPhaseBadge" class="rounded-full px-2.5 py-1 text-[11px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-400/25 whitespace-nowrap shrink-0">
-            Период 1
+            Нет условий
           </span>
         </div>
 
         <!-- Прогресс-бар -->
         <div class="mt-4">
           <div class="flex items-center justify-between text-xs mb-1.5">
-            <span id="kpiProgressLabel" class="text-slate-400">Погашено от 100 000,00</span>
-            <span id="kpiProgressPct" class="font-semibold text-emerald-400 tabular-nums">33,0%</span>
+            <span id="kpiProgressLabel" class="text-slate-400">Погашено от 0,00</span>
+            <span id="kpiProgressPct" class="font-semibold text-emerald-400 tabular-nums">0,0%</span>
           </div>
           <div class="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden">
-            <div id="kpiProgressBar" class="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-500" style="width: 33%"></div>
+            <div id="kpiProgressBar" class="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-500" style="width: 0%"></div>
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-800/80">
           <div>
             <p class="text-[11px] text-slate-400">Всего досрочно</p>
-            <p id="kpiPrepaid" class="text-sm font-bold text-emerald-300 tabular-nums mt-0.5">33 000,02 BYN</p>
+            <p id="kpiPrepaid" class="text-sm font-bold text-emerald-300 tabular-nums mt-0.5">0,00 BYN</p>
           </div>
           <div>
             <p class="text-[11px] text-slate-400">Уплачено процентов</p>
-            <p id="kpiPaidInterest" class="text-sm font-bold text-amber-300 tabular-nums mt-0.5">2 423,28 BYN</p>
+            <p id="kpiPaidInterest" class="text-sm font-bold text-amber-300 tabular-nums mt-0.5">0,00 BYN</p>
           </div>
         </div>
       </section>
 
-      <!-- Прогноз процентов на следующий месяц + платёж по плану -->
+      <!-- Прогноз процентов на ближайший расчётный месяц + платёж по графику -->
       <section class="glass-card rounded-3xl p-5">
         <div class="flex items-center justify-between mb-2">
           <p class="text-xs font-semibold uppercase tracking-wider text-amber-300/90">Прогноз процентов (30/360)</p>
-          <span id="nextDueDate" class="text-xs text-slate-400 tabular-nums">текущая ставка</span>
+          <span id="nextDueDate" class="text-xs text-slate-400 tabular-nums">—</span>
         </div>
 
         <div class="flex items-baseline justify-between gap-2">
           <p id="nextInterestVal" class="text-2xl font-extrabold tabular-nums text-white">0,00 BYN</p>
-          <span id="nextInterestDelta" class="text-xs font-semibold text-emerald-400 tabular-nums"></span>
+          <span id="nextInterestDelta" class="text-xs font-semibold text-emerald-400 tabular-nums">ставка 0,00%</span>
         </div>
 
         <p id="nextInterestNote" class="text-xs text-slate-400 leading-relaxed mt-2">
-          Расчёт по правилам 30/360: 31-е число не участвует, досрочка уменьшает базу со следующего дня.
+          Заполните параметры во вкладке «Условия», чтобы рассчитать график от 1-го месяца.
         </p>
 
         <div class="mt-3.5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between gap-2">
           <div>
-            <p id="nextPlanPaymentLabel" class="text-[11px] text-slate-400">Обязательный платёж (мес. 5)</p>
+            <p id="nextPlanPaymentLabel" class="text-[11px] text-slate-400">Обязательный платёж</p>
             <p id="nextPlanPaymentVal" class="text-base font-bold text-blue-300 tabular-nums mt-0.5">0,00 BYN/мес</p>
           </div>
           <div class="text-right">
@@ -197,12 +198,12 @@
         <span>Внести платёж</span>
       </button>
 
-      <!-- Комбинированный график Chart.js с масштабированием -->
+      <!-- Комбинированный график Chart.js с Pinch-to-Zoom и Pan -->
       <section class="glass-card rounded-3xl p-4 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div>
             <h2 id="chartTitle" class="text-sm font-bold">Платежи и проценты</h2>
-            <p class="text-[11px] text-slate-400">С учётом плана досрочных погашений</p>
+            <p class="text-[11px] text-slate-400">Щипок двумя пальцами для зума, свайп для скролла</p>
           </div>
           <span id="planPayoffBadge" class="rounded-lg px-2 py-1 text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 whitespace-nowrap shrink-0">
             Закрытие: —
@@ -222,11 +223,11 @@
             <button id="btnZoomOut" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700" title="Уменьшить">−</button>
             <span id="zoomLabel" class="text-[11px] text-slate-400 tabular-nums w-11 text-center">100%</span>
             <button id="btnZoomIn" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700" title="Увеличить">+</button>
-            <button id="btnZoomReset" type="button" class="px-2 h-7 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700">1x</button>
+            <button id="btnZoomReset" type="button" class="px-2 h-7 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700">Сброс</button>
           </div>
         </div>
 
-        <div id="chartScrollWrap" class="relative w-full overflow-x-auto no-scrollbar rounded-xl">
+        <div id="chartScrollWrap" class="relative w-full overflow-x-auto no-scrollbar rounded-xl chart-gesture-area">
           <div id="chartInner" class="relative h-64 min-w-full">
             <canvas id="mainChart"></canvas>
           </div>
@@ -240,46 +241,46 @@
             <span class="h-0.5 w-3.5 bg-amber-400 rounded"></span> Проценты
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <span class="h-0.5 w-3.5 bg-red-500 rounded"></span> Итого с планом досрочек
+            <span class="h-0.5 w-3.5 bg-red-500 rounded"></span> Итого (бюджет / с досрочкой)
           </span>
         </div>
       </section>
     </main>
 
-    <!-- ВКЛАДКА 2: ДЕТАЛИ (ПЛАН ДОСРОЧНЫХ ПОГАШЕНИЙ + СРАВНЕНИЕ + JSON) -->
+    <!-- ВКЛАДКА 2: ДЕТАЛИ (ПЛАН ДОСРОЧНЫХ ПОГАШЕНИЙ — ФИКСИРОВАННЫЙ БЮДЖЕТ В МЕСЯЦ) -->
     <section id="tab-details" class="hidden space-y-4">
       <section class="glass-card rounded-3xl p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-bold">План досрочных погашений</h2>
-            <p class="text-xs text-slate-400">Периоды или разовые досрочки поверх факта</p>
+            <p class="text-xs text-slate-400">Укажите общий месячный бюджет на кредит: досрочка = Бюджет − Обязательный платёж</p>
           </div>
-          <button id="btnAddPlanRule" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition">
+          <button id="btnAddPlanRule" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition shrink-0">
             + Добавить
           </button>
         </div>
 
         <div id="prepayPlanList" class="space-y-2.5"></div>
 
-        <div class="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between">
+        <div class="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between gap-2">
           <div>
-            <p class="text-xs text-blue-200">Плановая досрочка в след. месяце</p>
-            <p id="planNextMonthHint" class="text-[11px] text-slate-400 mt-0.5">Учитываются активные правила плана</p>
+            <p class="text-xs text-blue-200">Расчётная досрочка на след. месяц</p>
+            <p id="planNextMonthHint" class="text-[11px] text-slate-400 mt-0.5">Бюджет − (проценты + обязательный ОД)</p>
           </div>
-          <p id="planNextMonthVal" class="text-lg font-extrabold text-blue-300 tabular-nums">0,00 BYN</p>
+          <p id="planNextMonthVal" class="text-lg font-extrabold text-blue-300 tabular-nums shrink-0">0,00 BYN</p>
         </div>
       </section>
 
       <!-- Сравнение сценариев -->
       <section class="glass-card rounded-3xl p-5 space-y-3">
-        <h2 class="text-base font-bold">Сравнение: без досрочек vs План</h2>
+        <h2 class="text-base font-bold">Сравнение: без досрочек vs Бюджет</h2>
 
         <div class="flex items-center justify-between py-2 border-b border-slate-800/80 text-sm">
           <span class="text-slate-400">Проценты без плановых досрочек</span>
           <span id="cmpNoPrepayInt" class="font-semibold tabular-nums text-slate-200">—</span>
         </div>
         <div class="flex items-center justify-between py-2 border-b border-slate-800/80 text-sm">
-          <span class="text-slate-400">Проценты по плану досрочек</span>
+          <span class="text-slate-400">Проценты по плану бюджета</span>
           <span id="cmpPlanInt" class="font-semibold tabular-nums text-amber-300">—</span>
         </div>
         <div class="flex items-center justify-between py-2 border-b border-slate-800/80 text-sm">
@@ -296,7 +297,7 @@
       <section class="glass-card rounded-3xl p-5 space-y-3">
         <h2 class="text-base font-bold">Резервная копия JSON</h2>
         <p class="text-xs text-slate-400">
-          Полный бекап включает операции, условия кредита, ставки по периодам и план досрочных погашений.
+          Полный бекап включает условия кредита, всю историю операций и план бюджета досрочных погашений.
         </p>
         <div class="grid grid-cols-2 gap-2.5">
           <button id="btnExportJson" type="button" class="rounded-2xl py-3 px-4 text-sm font-semibold bg-indigo-600/90 hover:bg-indigo-500 active:scale-95 text-white transition">
@@ -320,12 +321,12 @@
 
         <div class="grid grid-cols-2 gap-3">
           <div class="min-w-0">
-            <label for="termPrincipal" class="block text-xs text-slate-400 mb-1">Сумма кредита (BYN)</label>
-            <input id="termPrincipal" type="number" step="0.01" min="1" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold tabular-nums text-white focus:outline-none focus:border-blue-500" />
+            <label for="termPrincipal" class="block text-xs text-slate-400 mb-1">Сумма кредита</label>
+            <input id="termPrincipal" type="number" step="0.01" min="0" placeholder="0.00" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold tabular-nums text-white focus:outline-none focus:border-blue-500" />
           </div>
           <div class="min-w-0">
             <label for="termMonths" class="block text-xs text-slate-400 mb-1">Срок (месяцев)</label>
-            <input id="termMonths" type="number" step="1" min="1" max="600" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold tabular-nums text-white focus:outline-none focus:border-blue-500" />
+            <input id="termMonths" type="number" step="1" min="0" max="600" placeholder="0" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold tabular-nums text-white focus:outline-none focus:border-blue-500" />
           </div>
         </div>
 
@@ -336,7 +337,7 @@
           </div>
           <div class="min-w-0">
             <label for="termCurrency" class="block text-xs text-slate-400 mb-1">Валюта</label>
-            <input id="termCurrency" type="text" maxlength="6" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold uppercase text-white focus:outline-none focus:border-blue-500" />
+            <input id="termCurrency" type="text" maxlength="6" placeholder="BYN" class="w-full min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold uppercase text-white focus:outline-none focus:border-blue-500" />
           </div>
         </div>
 
@@ -360,7 +361,7 @@
             <h2 class="text-base font-bold">Процентные периоды</h2>
             <p class="text-xs text-slate-400">Ставка (%) и режим погашения основного долга</p>
           </div>
-          <button id="btnAddRatePeriod" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition">
+          <button id="btnAddRatePeriod" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition shrink-0">
             + Период
           </button>
         </div>
@@ -384,7 +385,13 @@
         </select>
       </div>
 
-      <div id="historyCount" class="text-xs text-slate-400 px-1 tabular-nums">Операций: 0</div>
+      <div class="flex items-center justify-between px-1 gap-2">
+        <div id="historyCount" class="text-xs text-slate-400 tabular-nums">Операций: 0</div>
+        <button id="btnClearAllHistory" type="button" class="text-xs font-semibold text-rose-400 hover:text-rose-300 transition">
+          Очистить всю историю
+        </button>
+      </div>
+
       <div id="historyList" class="space-y-2.5"></div>
     </section>
   </div>
@@ -443,7 +450,6 @@
           </div>
         </div>
 
-        <!-- На узких экранах/iOS Safari сетка с min-w-0 и 1 колонкой на <380px исключает наложение -->
         <div class="grid grid-cols-1 min-[390px]:grid-cols-2 gap-3">
           <div class="min-w-0">
             <label for="opDate" class="block text-xs font-medium text-slate-400 mb-1.5">Дата</label>
@@ -485,13 +491,13 @@
     </div>
   </div>
 
-  <!-- Модальная шторка: GitHub Gist и бекап -->
+  <!-- Модальная шторка: Облако и бекап (GitHub Gist + локальный сброс) -->
   <div id="cloudModal" class="fixed inset-0 z-50 hidden sheet-backdrop flex items-end justify-center">
     <div id="cloudSheet" class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl bg-card border-t border-slate-700/70 p-5 pb-[calc(env(safe-area-inset-bottom,16px)+20px)] shadow-2xl transform translate-y-full transition-transform duration-300 space-y-4">
       <div class="w-10 h-1.5 rounded-full bg-slate-700 mx-auto"></div>
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-lg font-bold">GitHub Gist и бекап</h3>
+          <h3 class="text-lg font-bold">Облако и бекап</h3>
           <p id="cloudModalBadge" class="text-xs text-slate-400">Локально · Автосохранение выключено</p>
         </div>
         <button id="btnCloseCloud" type="button" class="rounded-full w-8 h-8 bg-slate-800 text-slate-300 flex items-center justify-center text-sm">✕</button>
@@ -500,7 +506,7 @@
       <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
         <div class="flex items-center justify-between">
           <span class="text-xs font-semibold text-slate-200">Настройки GitHub Gist</span>
-          <button id="btnClearGist" type="button" class="text-[11px] text-rose-400 hover:text-rose-300">Очистить</button>
+          <button id="btnClearGist" type="button" class="text-[11px] text-rose-400 hover:text-rose-300">Отключить Gist</button>
         </div>
         <input id="gistTokenInput" type="password" autocomplete="off" placeholder="GitHub Token (право: gist)" class="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-blue-500" />
         <input id="gistIdInput" type="text" autocomplete="off" placeholder="Gist ID (оставь пустым для автосоздания)" class="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-blue-500" />
@@ -513,74 +519,53 @@
           </button>
         </div>
         <p class="text-[10px] text-slate-400 leading-relaxed">
-          При заполненных Token и Gist ID изменения операций, условий и плана досрочек автоматически сохраняются с задержкой 1.8 сек. Токен хранится только в localStorage.
+          При заполненных Token и Gist ID изменения условий, операций и плана досрочек автоматически сохраняются с задержкой 1.8 сек. Токен хранится только в localStorage.
         </p>
+      </div>
+
+      <div class="glass-card rounded-2xl p-3.5 space-y-2">
+        <p class="text-xs font-semibold text-slate-200">Локальный сброс</p>
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Очищает все данные только на этом устройстве. Облачный бекап в GitHub Gist не перезаписывается.
+        </p>
+        <button id="btnClearLocalData" type="button" class="w-full rounded-xl py-2.5 px-3 text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition">
+          Очистить локальные данные
+        </button>
       </div>
     </div>
   </div>
 
   <script>
     const STORAGE_KEYS = {
-      ops: 'credit_tracker_byn_ops_v2',
-      terms: 'credit_tracker_byn_terms_v2',
-      plan: 'credit_tracker_byn_prepay_plan_v2',
-      meta: 'credit_tracker_byn_meta_v2',
+      ops: 'credit_tracker_byn_ops_v3',
+      terms: 'credit_tracker_byn_terms_v3',
+      plan: 'credit_tracker_byn_prepay_plan_v3',
+      meta: 'credit_tracker_byn_meta_v3',
       gistToken: 'credit_tracker_byn_gist_token_v1',
       gistId: 'credit_tracker_byn_gist_id_v1'
     };
     const GIST_FILENAME = 'credit-tracker-backup.json';
 
-    const DEFAULT_TERMS = {
-      currency: 'BYN',
-      startDate: '2026-09-09',
-      initialPrincipal: 100000.00,
-      totalMonths: 240,
-      paymentType: 'annuity', // 'annuity' | 'diff'
-      ratePeriods: [
-        { id: 'rp-1', fromMonth: 1, toMonth: 12, rate: 9.25, payPrincipal: false, label: 'Грейс / проценты' },
-        { id: 'rp-2', fromMonth: 13, toMonth: 240, rate: 13.90, payPrincipal: true, label: 'Основной период' }
-      ]
-    };
-
-    const DEFAULT_PREPAY_PLAN = [
-      { id: 'pp-1', fromMonth: 5, toMonth: 12, amount: 2500, mode: 'monthly', note: 'Плановая досрочка в грейсе' },
-      { id: 'pp-2', fromMonth: 13, toMonth: 36, amount: 1000, mode: 'monthly', note: 'Базовый план после грейса' }
-    ];
-
-    const INITIAL_OPERATIONS = [
-      { id: 'op-01', date: '2026-09-09', type: 'info', prepay: 0, interest: 0, comment: 'Выдача кредита' },
-      { id: 'op-02', date: '2026-10-05', type: 'interest', prepay: 0, interest: 539.58, comment: 'Проценты сентябрь' },
-      { id: 'op-03', date: '2026-10-06', type: 'prepay', prepay: 1000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-04', date: '2026-10-07', type: 'prepay', prepay: 5000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-05', date: '2026-10-08', type: 'prepay', prepay: 1100.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-06', date: '2026-10-09', type: 'prepay', prepay: 4000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-07', date: '2026-10-21', type: 'prepay', prepay: 2000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-08', date: '2026-10-23', type: 'prepay', prepay: 1000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-09', date: '2026-10-30', type: 'prepay', prepay: 2000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-10', date: '2026-11-01', type: 'interest', prepay: 0, interest: 700.89, comment: 'Проценты октябрь' },
-      { id: 'op-11', date: '2026-11-06', type: 'prepay', prepay: 1000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-12', date: '2026-11-11', type: 'prepay', prepay: 2000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-13', date: '2026-11-16', type: 'prepay', prepay: 1000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-14', date: '2026-11-22', type: 'prepay', prepay: 2000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-15', date: '2026-11-26', type: 'prepay', prepay: 400.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-16', date: '2026-11-28', type: 'prepay', prepay: 2500.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-17', date: '2026-12-01', type: 'interest', prepay: 0, interest: 621.39, comment: 'Проценты ноябрь' },
-      { id: 'op-18', date: '2026-12-05', type: 'prepay', prepay: 1000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-19', date: '2026-12-15', type: 'prepay', prepay: 1000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-20', date: '2026-12-20', type: 'prepay', prepay: 1000.02, interest: 0, comment: 'Досрочка' },
-      { id: 'op-21', date: '2026-12-25', type: 'prepay', prepay: 3000.00, interest: 0, comment: 'Досрочка' },
-      { id: 'op-22', date: '2026-12-31', type: 'prepay', prepay: 2000.00, interest: 0, comment: 'Досрочка 31.12 (учёт с 01.01)' },
-      { id: 'op-23', date: '2027-01-01', type: 'interest', prepay: 0, interest: 561.42, comment: 'Обязательства декабрь' }
-    ];
+    // Полностью чистое начальное состояние (без зашитых демо-данных и дат)
+    function createEmptyTerms() {
+      return {
+        currency: 'BYN',
+        startDate: '',
+        initialPrincipal: 0,
+        totalMonths: 0,
+        paymentType: 'annuity',
+        ratePeriods: []
+      };
+    }
 
     const state = {
       ops: [],
-      terms: structuredClone(DEFAULT_TERMS),
-      prepayPlan: structuredClone(DEFAULT_PREPAY_PLAN),
-      updatedAt: new Date().toISOString(),
+      terms: createEmptyTerms(),
+      prepayPlan: [],
+      updatedAt: '',
       activeTab: 'home',
-      chartRange: '60', // '12' | '24' | '60' | 'all'
-      chartZoom: 1,     // 1..3
+      chartRange: '60',
+      chartZoom: 1,
       chart: null,
       pendingDeleteId: null,
       gistTimer: null
@@ -638,37 +623,37 @@
     }
 
     function normalizeTerms(raw) {
-      const base = structuredClone(DEFAULT_TERMS);
+      const base = createEmptyTerms();
       if (!raw || typeof raw !== 'object') return base;
-      const periods = Array.isArray(raw.ratePeriods) && raw.ratePeriods.length > 0
+      const totalMonths = Math.max(0, Math.min(600, parseInt(raw.totalMonths, 10) || 0));
+      const periods = Array.isArray(raw.ratePeriods)
         ? raw.ratePeriods.map((p, idx) => ({
-            id: p.id || `rp-${idx + 1}`,
+            id: p.id || `rp-${Date.now()}-${idx}`,
             fromMonth: Math.max(1, parseInt(p.fromMonth, 10) || 1),
-            toMonth: Math.max(1, parseInt(p.toMonth, 10) || (parseInt(raw.totalMonths, 10) || 240)),
+            toMonth: Math.max(1, parseInt(p.toMonth, 10) || Math.max(1, totalMonths)),
             rate: Math.max(0, Number(p.rate) || 0),
             payPrincipal: p.payPrincipal !== false,
             label: String(p.label || `Период ${idx + 1}`)
-          }))
-        : base.ratePeriods;
+          })).sort((a, b) => a.fromMonth - b.fromMonth)
+        : [];
 
       return {
-        currency: String(raw.currency || base.currency).toUpperCase().slice(0, 6),
-        startDate: raw.startDate || base.startDate,
-        initialPrincipal: Math.max(1, Number(raw.initialPrincipal) || base.initialPrincipal),
-        totalMonths: Math.max(1, Math.min(600, parseInt(raw.totalMonths, 10) || base.totalMonths)),
+        currency: String(raw.currency || 'BYN').toUpperCase().slice(0, 6),
+        startDate: typeof raw.startDate === 'string' ? raw.startDate : '',
+        initialPrincipal: Math.max(0, Number(raw.initialPrincipal) || 0),
+        totalMonths,
         paymentType: raw.paymentType === 'diff' ? 'diff' : 'annuity',
-        ratePeriods: periods.sort((a, b) => a.fromMonth - b.fromMonth)
+        ratePeriods: periods
       };
     }
 
     function normalizePlan(raw) {
-      if (!Array.isArray(raw)) return structuredClone(DEFAULT_PREPAY_PLAN);
+      if (!Array.isArray(raw)) return [];
       return raw.map((item, idx) => ({
-        id: item.id || `pp-${idx + 1}`,
+        id: item.id || `pp-${Date.now()}-${idx}`,
         fromMonth: Math.max(1, parseInt(item.fromMonth, 10) || 1),
-        toMonth: Math.max(1, parseInt(item.toMonth, 10) || 12),
-        amount: Math.max(0, Number(item.amount) || 0),
-        mode: item.mode === 'once' ? 'once' : 'monthly',
+        toMonth: Math.max(1, parseInt(item.toMonth, 10) || Math.max(1, parseInt(item.fromMonth, 10) || 1)),
+        budget: Math.max(0, Number(item.budget ?? item.amount) || 0),
         note: String(item.note || '')
       }));
     }
@@ -677,23 +662,23 @@
       try {
         const rawOps = localStorage.getItem(STORAGE_KEYS.ops);
         const parsedOps = rawOps ? JSON.parse(rawOps) : null;
-        state.ops = Array.isArray(parsedOps) && parsedOps.length ? parsedOps : structuredClone(INITIAL_OPERATIONS);
+        state.ops = Array.isArray(parsedOps) ? parsedOps : [];
       } catch (_) {
-        state.ops = structuredClone(INITIAL_OPERATIONS);
+        state.ops = [];
       }
 
       try {
         const rawTerms = localStorage.getItem(STORAGE_KEYS.terms);
-        state.terms = normalizeTerms(rawTerms ? JSON.parse(rawTerms) : null);
+        state.terms = rawTerms ? normalizeTerms(JSON.parse(rawTerms)) : createEmptyTerms();
       } catch (_) {
-        state.terms = structuredClone(DEFAULT_TERMS);
+        state.terms = createEmptyTerms();
       }
 
       try {
         const rawPlan = localStorage.getItem(STORAGE_KEYS.plan);
-        state.prepayPlan = normalizePlan(rawPlan ? JSON.parse(rawPlan) : null);
+        state.prepayPlan = rawPlan ? normalizePlan(JSON.parse(rawPlan)) : [];
       } catch (_) {
-        state.prepayPlan = structuredClone(DEFAULT_PREPAY_PLAN);
+        state.prepayPlan = [];
       }
 
       try {
@@ -707,10 +692,10 @@
 
     function buildBackupPayload() {
       return {
-        version: 2,
-        updatedAt: state.updatedAt,
-        operations: state.ops,
+        version: 3,
+        updatedAt: state.updatedAt || new Date().toISOString(),
         terms: state.terms,
+        operations: state.ops,
         prepayPlan: state.prepayPlan
       };
     }
@@ -725,10 +710,7 @@
       } catch (_) {
         showToast('Не удалось сохранить в localStorage', true);
       }
-
-      if (!skipAutoGist) {
-        scheduleAutoGistPush();
-      }
+      if (!skipAutoGist) scheduleAutoGistPush();
     }
 
     function scheduleAutoGistPush() {
@@ -738,112 +720,114 @@
 
       setCloudStatus('syncing', 'GitHub Gist · Сохранение...', 'Автосохранение через 1.8 сек');
       clearTimeout(state.gistTimer);
-      state.gistTimer = setTimeout(() => {
-        gistPush(true);
-      }, 1800);
+      state.gistTimer = setTimeout(() => saveToGist(true), 1800);
     }
 
-    /** Формула аннуитетного платежа PMT */
+    /** Считывание текущих значений формы «Условия» без сброса полей */
+    function readTermsFromFormIntoState() {
+      const pEl = document.getElementById('termPrincipal');
+      const mEl = document.getElementById('termMonths');
+      const dEl = document.getElementById('termStartDate');
+      const cEl = document.getElementById('termCurrency');
+      if (pEl) state.terms.initialPrincipal = Math.max(0, Number(pEl.value) || 0);
+      if (mEl) state.terms.totalMonths = Math.max(0, Math.min(600, parseInt(mEl.value, 10) || 0));
+      if (dEl) state.terms.startDate = dEl.value || '';
+      if (cEl) state.terms.currency = (cEl.value || 'BYN').trim().toUpperCase().slice(0, 6);
+    }
+
+    function updatePayTypeButtons() {
+      document.querySelectorAll('.paytype-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-paytype') === state.terms.paymentType;
+        btn.className = active
+          ? 'paytype-btn rounded-xl py-2.5 px-3 text-xs font-semibold bg-blue-600 text-white border border-blue-500 transition'
+          : 'paytype-btn rounded-xl py-2.5 px-3 text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700 transition';
+      });
+    }
+
+    /** Индекс месяца (1-based) относительно даты выдачи startDate */
+    function getMonthIndexFromDate(dateStr, startDateStr) {
+      if (!dateStr || !startDateStr) return 1;
+      const [sy, sm] = startDateStr.split('-').map(Number);
+      const [dy, dm] = dateStr.split('-').map(Number);
+      if (!sy || !sm || !dy || !dm) return 1;
+      return Math.max(1, (dy - sy) * 12 + (dm - sm) + 1);
+    }
+
+    function getMonthDateLabel(monthIdx) {
+      if (!state.terms.startDate) return `Мес. ${monthIdx}`;
+      const [sy, sm] = state.terms.startDate.split('-').map(Number);
+      if (!sy || !sm) return `Мес. ${monthIdx}`;
+      const d = new Date(sy, sm - 1 + (monthIdx - 1), 1);
+      return `${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+    }
+
     function pmt(monthlyRate, nper, pv) {
       if (nper <= 0 || pv <= 0) return 0;
       if (monthlyRate <= 0) return pv / nper;
       return (pv * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -nper));
     }
 
-    /** Поиск периода ставок для месяца m (1..totalMonths) */
     function getRatePeriodForMonth(m) {
       const periods = state.terms.ratePeriods || [];
       const found = periods.find(p => m >= p.fromMonth && m <= p.toMonth);
       if (found) return found;
-      const last = periods[periods.length - 1];
-      return last || { rate: 13.9, payPrincipal: true, label: 'Базовая ставка' };
+      if (periods.length > 0) return periods[periods.length - 1];
+      return { rate: 0, payPrincipal: true, label: 'Без ставки' };
     }
 
-    /** Расчёт плановой досрочки на месяц m */
-    function getPlannedPrepayForMonth(m) {
-      let sum = 0;
-      for (const rule of state.prepayPlan) {
-        const amt = Number(rule.amount) || 0;
-        if (amt <= 0) continue;
-        if (rule.mode === 'once') {
-          if (m === rule.fromMonth) sum += amt;
-        } else {
-          if (m >= rule.fromMonth && m <= rule.toMonth) sum += amt;
-        }
-      }
-      return sum;
+    /** Целевой месячный бюджет из плана досрочек для месяца m (или null, если правило не задано) */
+    function getTargetBudgetForMonth(m) {
+      const rules = state.prepayPlan.filter(r => m >= r.fromMonth && m <= r.toMonth && Number(r.budget) > 0);
+      if (rules.length === 0) return null;
+      return Number(rules[rules.length - 1].budget) || 0;
     }
 
-    /** Факты по операциям + 30/360 прогноз */
-    function computeFacts() {
-      const sorted = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
-      const totalPrepaid = sorted.reduce((s, o) => s + (Number(o.prepay) || 0), 0);
-      const totalPaidInterest = sorted.reduce((s, o) => s + (Number(o.interest) || 0), 0);
-      const currentPrincipal = Math.max(0, state.terms.initialPrincipal - totalPrepaid);
-      const progressPct = Math.min(100, (totalPrepaid / Math.max(1, state.terms.initialPrincipal)) * 100);
+    function buildFullSchedule() {
+      const sortedOps = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
+      const totalPrepaid = sortedOps.reduce((s, o) => s + (Number(o.prepay) || 0), 0);
+      const totalPaidInterest = sortedOps.reduce((s, o) => s + (Number(o.interest) || 0), 0);
+      const initialPrincipal = Math.max(0, Number(state.terms.initialPrincipal) || 0);
+      const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const currentPrincipal = Math.max(0, initialPrincipal - totalPrepaid);
+      const progressPct = initialPrincipal > 0 ? Math.min(100, (totalPrepaid / initialPrincipal) * 100) : 0;
 
-      // Текущий условный номер месяца по количеству завершённых периодов или дате
-      const currentMonthIdx = Math.min(state.terms.totalMonths, 5);
-      const activePeriod = getRatePeriodForMonth(currentMonthIdx);
-      const annualRate = (Number(activePeriod.rate) || 0) / 100;
-
-      // Правило 30/360: полный месяц = 30/360
-      const nextMonthInterest = currentPrincipal * annualRate * (30 / 360);
-      const plannedNextPrepay = Math.min(currentPrincipal, getPlannedPrepayForMonth(currentMonthIdx));
-
-      const remainingMonths = Math.max(1, state.terms.totalMonths - currentMonthIdx + 1);
-      let nextMandatoryPayment = 0;
-      if (currentPrincipal > 0) {
-        if (!activePeriod.payPrincipal) {
-          nextMandatoryPayment = nextMonthInterest;
-        } else if (state.terms.paymentType === 'diff') {
-          nextMandatoryPayment = (currentPrincipal / remainingMonths) + nextMonthInterest;
-        } else {
-          nextMandatoryPayment = pmt(annualRate / 12, remainingMonths, currentPrincipal);
+      // Группируем фактические досрочки по номеру месяца от даты выдачи
+      const actualPrepayByMonth = {};
+      if (state.terms.startDate) {
+        for (const op of sortedOps) {
+          const amt = Number(op.prepay) || 0;
+          if (amt <= 0) continue;
+          const m = getMonthIndexFromDate(op.date, state.terms.startDate);
+          actualPrepayByMonth[m] = (actualPrepayByMonth[m] || 0) + amt;
         }
       }
 
-      return {
-        sorted,
-        totalPrepaid,
-        totalPaidInterest,
-        currentPrincipal,
-        progressPct,
-        activePeriod,
-        nextMonthInterest,
-        plannedNextPrepay,
-        nextMandatoryPayment
-      };
-    }
-
-    /** Расчёт графика: без плановых досрочек vs План досрочных погашений */
-    function buildSchedule(facts) {
-      const totalMonths = Math.max(1, state.terms.totalMonths);
       const labels = [];
       const mandatorySeries = [];
       const interestSeries = [];
       const totalWithPlanSeries = [];
 
-      let balBase = facts.currentPrincipal;
-      let balPlan = facts.currentPrincipal;
-      let intBase = facts.totalPaidInterest;
-      let intPlan = facts.totalPaidInterest;
+      let balBase = initialPrincipal;
+      let balPlan = initialPrincipal;
+      let intBaseTotal = 0;
+      let intPlanTotal = 0;
       let closeMonth = null;
 
-      // Считаем сколько месяцев с начала договора уже прошло (приближённо по факту)
-      const startMonthOffset = 4;
+      let firstMonthInterest = 0;
+      let firstMonthMandatory = 0;
+      let firstMonthPrepay = 0;
+      let firstMonthPeriod = getRatePeriodForMonth(1);
 
-      for (let i = 1; i <= totalMonths; i++) {
-        const contractMonth = startMonthOffset + i;
-        labels.push(`${contractMonth}`);
-        const period = getRatePeriodForMonth(contractMonth);
+      for (let m = 1; m <= totalMonths; m++) {
+        labels.push(`${m}`);
+        const period = getRatePeriodForMonth(m);
         const rate = (Number(period.rate) || 0) / 100;
-        const remN = Math.max(1, totalMonths - contractMonth + 1);
+        const remN = Math.max(1, totalMonths - m + 1);
 
-        // 1. Без плановых досрочек
+        // 1. Сценарий БЕЗ плановых досрочек
         if (balBase > 0) {
-          const iBase = balBase * (rate / 12);
-          intBase += iBase;
+          const iBase = balBase * rate * (30 / 360);
+          intBaseTotal += iBase;
           if (period.payPrincipal) {
             const payBase = state.terms.paymentType === 'diff'
               ? (balBase / remN) + iBase
@@ -853,34 +837,54 @@
           }
         }
 
-        // 2. С планом досрочных погашений
-        let mandatoryPay = 0;
+        // 2. Сценарий с бюджетом (и учётом фактических досрочек по их датам)
         let iPlan = 0;
+        let mandatoryPrinc = 0;
+        let mandatoryPay = 0;
         let extraPrepay = 0;
 
         if (balPlan > 0) {
-          iPlan = balPlan * (rate / 12);
-          intPlan += iPlan;
+          iPlan = balPlan * rate * (30 / 360);
+          intPlanTotal += iPlan;
 
           if (!period.payPrincipal) {
+            mandatoryPrinc = 0;
             mandatoryPay = iPlan;
           } else if (state.terms.paymentType === 'diff') {
-            const diffPrinc = Math.min(balPlan, balPlan / remN);
-            mandatoryPay = diffPrinc + iPlan;
-            balPlan = Math.max(0, balPlan - diffPrinc);
+            mandatoryPrinc = Math.min(balPlan, balPlan / remN);
+            mandatoryPay = mandatoryPrinc + iPlan;
           } else {
-            mandatoryPay = Math.min(balPlan + iPlan, pmt(rate / 12, remN, balPlan));
-            const princPlan = Math.max(0, mandatoryPay - iPlan);
-            balPlan = Math.max(0, balPlan - princPlan);
+            const ann = pmt(rate / 12, remN, balPlan);
+            mandatoryPay = Math.min(balPlan + iPlan, ann);
+            mandatoryPrinc = Math.min(balPlan, Math.max(0, mandatoryPay - iPlan));
           }
 
-          extraPrepay = Math.min(balPlan, getPlannedPrepayForMonth(contractMonth));
+          balPlan = Math.max(0, balPlan - mandatoryPrinc);
+
+          const actualForMonth = actualPrepayByMonth[m] || 0;
+          const targetBudget = getTargetBudgetForMonth(m);
+
+          if (actualForMonth > 0) {
+            extraPrepay = Math.min(balPlan, actualForMonth);
+          } else if (targetBudget !== null && balPlan > 0) {
+            // Плановая_досрочка = max(0, Целевой_бюджет - Обязательный_платёж)
+            const calcExtra = Math.max(0, targetBudget - mandatoryPay);
+            extraPrepay = Math.min(balPlan, calcExtra);
+          }
+
           balPlan = Math.max(0, balPlan - extraPrepay);
 
           if (balPlan <= 0.01 && closeMonth === null) {
             balPlan = 0;
-            closeMonth = contractMonth;
+            closeMonth = m;
           }
+        }
+
+        if (m === 1) {
+          firstMonthPeriod = period;
+          firstMonthInterest = iPlan;
+          firstMonthMandatory = mandatoryPay;
+          firstMonthPrepay = extraPrepay;
         }
 
         mandatorySeries.push(+mandatoryPay.toFixed(2));
@@ -888,35 +892,69 @@
         totalWithPlanSeries.push(+(mandatoryPay + extraPrepay).toFixed(2));
       }
 
+      // Для карточки «Прогноз процентов» показываем текущий остаток * ставку 1-го активного периода (30/360)
+      const activeMonthIdx = state.terms.startDate
+        ? Math.min(Math.max(1, totalMonths), getMonthIndexFromDate(new Date().toISOString().slice(0, 10), state.terms.startDate))
+        : 1;
+      const activePeriod = getRatePeriodForMonth(activeMonthIdx);
+      const activeRate = (Number(activePeriod.rate) || 0) / 100;
+      const nextMonthInterest = currentPrincipal * activeRate * (30 / 360);
+
+      let nextMandatory = 0;
+      const remActive = Math.max(1, totalMonths - activeMonthIdx + 1);
+      if (currentPrincipal > 0 && totalMonths > 0) {
+        if (!activePeriod.payPrincipal) nextMandatory = nextMonthInterest;
+        else if (state.terms.paymentType === 'diff') nextMandatory = (currentPrincipal / remActive) + nextMonthInterest;
+        else nextMandatory = pmt(activeRate / 12, remActive, currentPrincipal);
+      }
+
+      const activeBudget = getTargetBudgetForMonth(activeMonthIdx);
+      const nextPlannedPrepay = activeBudget !== null
+        ? Math.min(currentPrincipal, Math.max(0, activeBudget - nextMandatory))
+        : 0;
+
       return {
+        sortedOps,
+        totalPrepaid,
+        totalPaidInterest,
+        currentPrincipal,
+        progressPct,
+        activeMonthIdx,
+        activePeriod,
+        nextMonthInterest,
+        nextMandatory,
+        nextPlannedPrepay,
         labels,
         mandatorySeries,
         interestSeries,
         totalWithPlanSeries,
-        intBase,
-        intPlan,
-        savedInterest: Math.max(0, intBase - intPlan),
-        closeMonth
+        intBaseTotal,
+        intPlanTotal,
+        savedInterest: Math.max(0, intBaseTotal - intPlanTotal),
+        closeMonth,
+        firstMonthInterest,
+        firstMonthMandatory,
+        firstMonthPrepay,
+        firstMonthPeriod
       };
     }
 
-    function getSlicedSchedule(schedule) {
-      const total = schedule.labels.length;
+    function getSlicedSchedule(model) {
+      const total = model.labels.length;
       let count = total;
       if (state.chartRange === '12') count = Math.min(12, total);
       else if (state.chartRange === '24') count = Math.min(24, total);
       else if (state.chartRange === '60') count = Math.min(60, total);
-
       return {
-        labels: schedule.labels.slice(0, count),
-        mandatorySeries: schedule.mandatorySeries.slice(0, count),
-        interestSeries: schedule.interestSeries.slice(0, count),
-        totalWithPlanSeries: schedule.totalWithPlanSeries.slice(0, count)
+        labels: model.labels.slice(0, count),
+        mandatorySeries: model.mandatorySeries.slice(0, count),
+        interestSeries: model.interestSeries.slice(0, count),
+        totalWithPlanSeries: model.totalWithPlanSeries.slice(0, count)
       };
     }
 
-    function renderChart(schedule) {
-      const sliced = getSlicedSchedule(schedule);
+    function renderChart(model) {
+      const sliced = getSlicedSchedule(model);
       const wrap = document.getElementById('chartScrollWrap');
       const inner = document.getElementById('chartInner');
       const baseWidth = wrap.clientWidth || 340;
@@ -953,7 +991,7 @@
             },
             {
               type: 'line',
-              label: 'Итого с планом досрочек',
+              label: 'Итого (бюджет / с досрочкой)',
               data: sliced.totalWithPlanSeries,
               borderColor: '#ef4444',
               backgroundColor: '#ef4444',
@@ -967,6 +1005,7 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          animation: false,
           interaction: { mode: 'index', intersect: false },
           plugins: {
             legend: { display: false },
@@ -977,7 +1016,10 @@
               titleColor: '#f8fafc',
               bodyColor: '#cbd5e1',
               callbacks: {
-                title: (items) => `Месяц ${items[0]?.label || ''}`,
+                title: (items) => {
+                  const m = parseInt(items[0]?.label, 10) || 1;
+                  return `Месяц ${m} (${getMonthDateLabel(m)})`;
+                },
                 label: (c) => `${c.dataset.label}: ${fmtMoney(c.parsed.y)}`
               }
             }
@@ -1000,39 +1042,82 @@
       });
     }
 
-    function renderPrepayPlan(facts) {
+    /** Pinch-to-Zoom (2 пальца) и Pan (1 палец) для контейнера графика */
+    function bindChartGestures() {
+      const wrap = document.getElementById('chartScrollWrap');
+      let pinchStartDist = null;
+      let pinchStartZoom = 1;
+      let panStartX = null;
+      let panStartScroll = 0;
+
+      wrap.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+          pinchStartZoom = state.chartZoom;
+          panStartX = null;
+        } else if (e.touches.length === 1) {
+          panStartX = e.touches[0].clientX;
+          panStartScroll = wrap.scrollLeft;
+        }
+      }, { passive: false });
+
+      wrap.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinchStartDist) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          const ratio = dist / Math.max(1, pinchStartDist);
+          const nextZoom = Math.min(4, Math.max(1, +(pinchStartZoom * ratio).toFixed(2)));
+          if (Math.abs(nextZoom - state.chartZoom) >= 0.05) {
+            state.chartZoom = nextZoom;
+            renderChart(buildFullSchedule());
+          }
+        } else if (e.touches.length === 1 && panStartX !== null) {
+          const dx = panStartX - e.touches[0].clientX;
+          wrap.scrollLeft = panStartScroll + dx;
+        }
+      }, { passive: false });
+
+      wrap.addEventListener('touchend', () => {
+        pinchStartDist = null;
+        panStartX = null;
+      });
+    }
+
+    function renderPrepayPlan(model) {
       const list = document.getElementById('prepayPlanList');
       list.innerHTML = '';
 
       if (state.prepayPlan.length === 0) {
-        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Правил досрочек пока нет. Нажми «+ Добавить».</p>';
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Правил бюджета пока нет. Нажми «+ Добавить».</p>';
       } else {
         state.prepayPlan.forEach((rule) => {
           const card = document.createElement('div');
           card.className = 'rounded-2xl bg-slate-900/85 border border-slate-800 p-3 space-y-2';
           card.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-              <select data-pp-field="mode" data-pp-id="${rule.id}" class="rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 px-2 py-1">
-                <option value="monthly" ${rule.mode === 'monthly' ? 'selected' : ''}>Ежемесячно</option>
-                <option value="once" ${rule.mode === 'once' ? 'selected' : ''}>Разово в мес.</option>
-              </select>
+              <span class="text-[11px] font-semibold text-blue-300">Фиксированный бюджет в месяц</span>
               <button type="button" data-pp-del="${rule.id}" class="text-xs text-rose-400 hover:text-rose-300 px-1.5">✕</button>
             </div>
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block text-[10px] text-slate-400">С мес.</label>
-                <input type="number" min="1" max="${state.terms.totalMonths}" value="${rule.fromMonth}" data-pp-field="fromMonth" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+                <input type="number" min="1" max="${Math.max(1, state.terms.totalMonths || 600)}" value="${rule.fromMonth}" data-pp-field="fromMonth" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
               </div>
               <div>
                 <label class="block text-[10px] text-slate-400">По мес.</label>
-                <input type="number" min="1" max="${state.terms.totalMonths}" value="${rule.toMonth}" data-pp-field="toMonth" data-pp-id="${rule.id}" ${rule.mode === 'once' ? 'disabled' : ''} class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white disabled:opacity-40" />
+                <input type="number" min="1" max="${Math.max(1, state.terms.totalMonths || 600)}" value="${rule.toMonth}" data-pp-field="toMonth" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
               </div>
               <div>
-                <label class="block text-[10px] text-slate-400">Сумма</label>
-                <input type="number" min="0" step="50" value="${rule.amount}" data-pp-field="amount" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-emerald-300 font-semibold" />
+                <label class="block text-[10px] text-slate-400">Бюджет/мес</label>
+                <input type="number" min="0" step="100" value="${rule.budget}" data-pp-field="budget" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-emerald-300 font-semibold" />
               </div>
             </div>
-            <input type="text" value="${escapeHtml(rule.note)}" placeholder="Комментарий к правилу" data-pp-field="note" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 placeholder-slate-600" />
+            <input type="text" value="${escapeHtml(rule.note)}" placeholder="Комментарий к периоду" data-pp-field="note" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 placeholder-slate-600" />
           `;
           list.appendChild(card);
         });
@@ -1044,9 +1129,8 @@
           const field = el.getAttribute('data-pp-field');
           const rule = state.prepayPlan.find(r => r.id === id);
           if (!rule) return;
-          if (field === 'mode') rule.mode = el.value === 'once' ? 'once' : 'monthly';
-          else if (field === 'note') rule.note = el.value;
-          else if (field === 'amount') rule.amount = Math.max(0, Number(el.value) || 0);
+          if (field === 'note') rule.note = el.value;
+          else if (field === 'budget') rule.budget = Math.max(0, Number(el.value) || 0);
           else rule[field] = Math.max(1, parseInt(el.value, 10) || 1);
           saveLocalAndScheduleGist();
           refreshAll();
@@ -1059,29 +1143,28 @@
           state.prepayPlan = state.prepayPlan.filter(r => r.id !== id);
           saveLocalAndScheduleGist();
           refreshAll();
-          showToast('Правило плана удалено');
+          showToast('Правило бюджета удалено');
         });
       });
 
-      document.getElementById('planNextMonthVal').textContent = fmtMoney(facts.plannedNextPrepay);
+      document.getElementById('planNextMonthVal').textContent = fmtMoney(model.nextPlannedPrepay);
     }
 
     function renderTermsForm() {
-      document.getElementById('termPrincipal').value = state.terms.initialPrincipal;
-      document.getElementById('termMonths').value = state.terms.totalMonths;
-      document.getElementById('termStartDate').value = state.terms.startDate;
-      document.getElementById('termCurrency').value = state.terms.currency;
+      document.getElementById('termPrincipal').value = state.terms.initialPrincipal || '';
+      document.getElementById('termMonths').value = state.terms.totalMonths || '';
+      document.getElementById('termStartDate').value = state.terms.startDate || '';
+      document.getElementById('termCurrency').value = state.terms.currency || 'BYN';
       document.getElementById('opCurrencyLabel').textContent = state.terms.currency || 'BYN';
-
-      document.querySelectorAll('.paytype-btn').forEach((btn) => {
-        const active = btn.getAttribute('data-paytype') === state.terms.paymentType;
-        btn.className = active
-          ? 'paytype-btn rounded-xl py-2.5 px-3 text-xs font-semibold bg-blue-600 text-white border border-blue-500 transition'
-          : 'paytype-btn rounded-xl py-2.5 px-3 text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700 transition';
-      });
+      updatePayTypeButtons();
 
       const list = document.getElementById('ratePeriodsList');
       list.innerHTML = '';
+
+      if (state.terms.ratePeriods.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Добавьте хотя бы один период со ставкой.</p>';
+        return;
+      }
 
       state.terms.ratePeriods.forEach((p, idx) => {
         const card = document.createElement('div');
@@ -1089,16 +1172,16 @@
         card.innerHTML = `
           <div class="flex items-center justify-between gap-2">
             <input type="text" value="${escapeHtml(p.label || `Период ${idx + 1}`)}" data-rp-field="label" data-rp-id="${p.id}" class="bg-transparent text-xs font-semibold text-slate-200 focus:outline-none flex-1 min-w-0" />
-            ${state.terms.ratePeriods.length > 1 ? `<button type="button" data-rp-del="${p.id}" class="text-xs text-rose-400 hover:text-rose-300 px-1.5">✕</button>` : ''}
+            <button type="button" data-rp-del="${p.id}" class="text-xs text-rose-400 hover:text-rose-300 px-1.5">✕</button>
           </div>
           <div class="grid grid-cols-3 gap-2">
             <div>
               <label class="block text-[10px] text-slate-400">С мес.</label>
-              <input type="number" min="1" max="${state.terms.totalMonths}" value="${p.fromMonth}" data-rp-field="fromMonth" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+              <input type="number" min="1" max="${Math.max(1, state.terms.totalMonths || 600)}" value="${p.fromMonth}" data-rp-field="fromMonth" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400">По мес.</label>
-              <input type="number" min="1" max="${state.terms.totalMonths}" value="${p.toMonth}" data-rp-field="toMonth" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+              <input type="number" min="1" max="${Math.max(1, state.terms.totalMonths || 600)}" value="${p.toMonth}" data-rp-field="toMonth" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400">Ставка %</label>
@@ -1128,6 +1211,7 @@
 
       list.querySelectorAll('[data-rp-del]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          readTermsFromFormIntoState();
           const id = btn.getAttribute('data-rp-del');
           state.terms.ratePeriods = state.terms.ratePeriods.filter(r => r.id !== id);
           renderTermsForm();
@@ -1139,28 +1223,47 @@
       const q = (document.getElementById('historySearch').value || '').trim().toLowerCase();
       const filter = document.getElementById('historyFilter').value;
 
-      const filtered = sortedOps.filter((op) => {
+      // Динамическое событие выдачи кредита из даты в «Условиях» (только для отображения, не хранится как хардкод)
+      const displayOps = [...sortedOps];
+      if (state.terms.startDate) {
+        displayOps.push({
+          id: '__dynamic_issue__',
+          date: state.terms.startDate,
+          type: 'info',
+          prepay: 0,
+          interest: 0,
+          comment: `Выдача кредита (${fmtMoney(state.terms.initialPrincipal)})`,
+          isDynamic: true
+        });
+      }
+      displayOps.sort((a, b) => a.date.localeCompare(b.date));
+
+      const filtered = displayOps.filter((op) => {
         if (filter === 'prepay' && !(op.prepay > 0)) return false;
         if (filter === 'interest' && !(op.interest > 0)) return false;
         if (!q) return true;
         return (
           op.date.toLowerCase().includes(q) ||
           (op.comment || '').toLowerCase().includes(q) ||
-          (op.prepay > 0 ? 'досроч' : 'процент').includes(q)
+          (op.prepay > 0 ? 'досроч' : (op.interest > 0 ? 'процент' : 'выдач')).includes(q)
         );
       });
 
-      document.getElementById('historyCount').textContent = `Операций: ${filtered.length} из ${sortedOps.length}`;
+      document.getElementById('historyCount').textContent = `Операций: ${sortedOps.length}`;
       const list = document.getElementById('historyList');
       list.innerHTML = '';
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">История пуста. Добавьте платёж или укажите дату выдачи в «Условиях».</p>';
+        return;
+      }
 
       [...filtered].reverse().forEach((op) => {
         const isPrepay = (op.prepay || 0) > 0;
         const isInterest = (op.interest || 0) > 0;
-        const amount = isPrepay ? op.prepay : (isInterest ? op.interest : 0);
         const amountText = isPrepay ? `-${fmtMoney(op.prepay)}` : isInterest ? fmtMoney(op.interest) : fmtMoney(0);
         const amountColor = isPrepay ? 'text-emerald-400' : isInterest ? 'text-amber-300' : 'text-slate-400';
-        const badgeText = isPrepay ? 'Досрочное' : isInterest ? 'Проценты' : 'Событие';
+        const badgeText = isPrepay ? 'Досрочное' : isInterest ? 'Проценты' : 'Выдача';
 
         const card = document.createElement('div');
         card.className = 'glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3';
@@ -1174,7 +1277,7 @@
           </div>
           <div class="flex items-center gap-2.5 shrink-0">
             <span class="text-sm font-bold tabular-nums ${amountColor}">${amountText}</span>
-            ${op.id !== 'op-01' ? `
+            ${!op.isDynamic ? `
               <button type="button" data-del-id="${op.id}" data-del-date="${escapeHtml(op.date)}" data-del-amt="${amountText}" aria-label="Удалить" class="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs flex items-center justify-center transition">
                 ✕
               </button>
@@ -1189,43 +1292,53 @@
           state.pendingDeleteId = btn.getAttribute('data-del-id');
           const d = btn.getAttribute('data-del-date');
           const amt = btn.getAttribute('data-del-amt');
-          document.getElementById('confirmDeleteDetails').textContent = `Дата: ${d} · Сумма: ${amt}. Действие пересчитает график и обновит Gist.`;
+          document.getElementById('confirmDeleteDetails').textContent = `Дата: ${d} · Сумма: ${amt}. Действие пересчитает график.`;
           document.getElementById('confirmDeleteModal').classList.remove('hidden');
         });
       });
     }
 
     function refreshAll() {
-      const facts = computeFacts();
-      const schedule = buildSchedule(facts);
+      const model = buildFullSchedule();
 
-      document.getElementById('headerMeta').textContent = `${state.terms.currency} · База 30/360`;
-      document.getElementById('kpiPrincipal').textContent = fmtMoney(facts.currentPrincipal);
-      document.getElementById('kpiPhaseBadge').textContent = `${facts.activePeriod.label} ${Number(facts.activePeriod.rate).toFixed(2)}%`;
+      document.getElementById('headerMeta').textContent = `${state.terms.currency || 'BYN'} · База 30/360`;
+      document.getElementById('kpiPrincipal').textContent = fmtMoney(model.currentPrincipal);
+      document.getElementById('kpiPhaseBadge').textContent = state.terms.ratePeriods.length > 0
+        ? `${model.activePeriod.label} ${Number(model.activePeriod.rate).toFixed(2)}%`
+        : 'Нет условий';
       document.getElementById('kpiProgressLabel').textContent = `Погашено от ${fmtMoney(state.terms.initialPrincipal, false)}`;
-      document.getElementById('kpiProgressPct').textContent = `${facts.progressPct.toFixed(1)}%`;
-      document.getElementById('kpiProgressBar').style.width = `${facts.progressPct}%`;
-      document.getElementById('kpiPrepaid').textContent = fmtMoney(facts.totalPrepaid);
-      document.getElementById('kpiPaidInterest').textContent = fmtMoney(facts.totalPaidInterest);
+      document.getElementById('kpiProgressPct').textContent = `${model.progressPct.toFixed(1)}%`;
+      document.getElementById('kpiProgressBar').style.width = `${model.progressPct}%`;
+      document.getElementById('kpiPrepaid').textContent = fmtMoney(model.totalPrepaid);
+      document.getElementById('kpiPaidInterest').textContent = fmtMoney(model.totalPaidInterest);
 
-      document.getElementById('nextInterestVal').textContent = fmtMoney(facts.nextMonthInterest);
-      document.getElementById('nextInterestDelta').textContent = `ставка ${Number(facts.activePeriod.rate).toFixed(2)}%`;
-      document.getElementById('nextPlanPaymentVal').textContent = `${fmtMoney(facts.nextMandatoryPayment)}/мес`;
+      document.getElementById('nextDueDate').textContent = state.terms.totalMonths > 0
+        ? `мес. ${model.activeMonthIdx} (${getMonthDateLabel(model.activeMonthIdx)})`
+        : '—';
+      document.getElementById('nextInterestVal').textContent = fmtMoney(model.nextMonthInterest);
+      document.getElementById('nextInterestDelta').textContent = `ставка ${Number(model.activePeriod.rate || 0).toFixed(2)}%`;
+      document.getElementById('nextPlanPaymentVal').textContent = `${fmtMoney(model.nextMandatory)}/мес`;
       document.getElementById('paymentTypeLabel').textContent = state.terms.paymentType === 'diff' ? 'Дифференциал' : 'Аннуитет';
+      document.getElementById('nextInterestNote').textContent = state.terms.totalMonths > 0
+        ? 'Расчёт по базе 30/360 от даты выдачи (1-й месяц) с учётом фактических операций.'
+        : 'Заполните параметры во вкладке «Условия», чтобы рассчитать график от 1-го месяца.';
 
-      const closeLabel = schedule.closeMonth ? `${schedule.closeMonth}-й мес.` : `> ${state.terms.totalMonths} мес.`;
+      const closeLabel = model.closeMonth
+        ? `${model.closeMonth}-й мес.`
+        : (state.terms.totalMonths > 0 ? `> ${state.terms.totalMonths} мес.` : '—');
       document.getElementById('planPayoffBadge').textContent = `Закрытие: ${closeLabel}`;
-      document.getElementById('chartTitle').textContent = `Платежи и проценты (${state.chartRange === 'all' ? state.terms.totalMonths : state.chartRange} мес.)`;
+      document.getElementById('chartTitle').textContent = state.terms.totalMonths > 0
+        ? `Платежи и проценты (${state.chartRange === 'all' ? state.terms.totalMonths : Math.min(Number(state.chartRange), state.terms.totalMonths)} мес.)`
+        : 'Платежи и проценты';
 
-      // Детали: сравнение
-      document.getElementById('cmpNoPrepayInt').textContent = fmtMoney(schedule.intBase);
-      document.getElementById('cmpPlanInt').textContent = fmtMoney(schedule.intPlan);
-      document.getElementById('cmpSavedInt').textContent = fmtMoney(schedule.savedInterest);
+      document.getElementById('cmpNoPrepayInt').textContent = state.terms.totalMonths > 0 ? fmtMoney(model.intBaseTotal) : '—';
+      document.getElementById('cmpPlanInt').textContent = state.terms.totalMonths > 0 ? fmtMoney(model.intPlanTotal) : '—';
+      document.getElementById('cmpSavedInt').textContent = state.terms.totalMonths > 0 ? fmtMoney(model.savedInterest) : '—';
       document.getElementById('cmpCloseMonth').textContent = closeLabel;
 
-      renderPrepayPlan(facts);
-      renderChart(schedule);
-      renderHistory(facts.sorted);
+      renderPrepayPlan(model);
+      renderChart(model);
+      renderHistory(model.sortedOps);
     }
 
     function switchTab(tabName) {
@@ -1261,7 +1374,7 @@
       document.getElementById('gistIdInput').value = localStorage.getItem(STORAGE_KEYS.gistId) || '';
     }
 
-    async function gistPush(isAuto = false) {
+    async function saveToGist(isAuto = false) {
       const token = (document.getElementById('gistTokenInput')?.value || localStorage.getItem(STORAGE_KEYS.gistToken) || '').trim();
       let gistId = (document.getElementById('gistIdInput')?.value || localStorage.getItem(STORAGE_KEYS.gistId) || '').trim();
       if (!token) {
@@ -1297,14 +1410,14 @@
         const idInput = document.getElementById('gistIdInput');
         if (idInput) idInput.value = gistId;
         setCloudStatus('ok', 'Синхронизировано', `Gist ${gistId.slice(0, 8)}...`);
-        if (!isAuto) showToast('Бекап сохранён в приватный Gist');
+        if (!isAuto) showToast('Все данные сохранены в Gist');
       } catch (err) {
         setCloudStatus('error', 'Ошибка Gist', err.message || 'Не удалось сохранить');
         if (!isAuto) showToast(`Gist: ${err.message}`, true);
       }
     }
 
-    async function gistPull() {
+    async function loadFromGist() {
       const token = (document.getElementById('gistTokenInput')?.value || localStorage.getItem(STORAGE_KEYS.gistToken) || '').trim();
       const gistId = (document.getElementById('gistIdInput')?.value || localStorage.getItem(STORAGE_KEYS.gistId) || '').trim();
       if (!token || !gistId) {
@@ -1329,16 +1442,17 @@
         if (!file || !file.content) throw new Error('В Gist не найден JSON-файл');
 
         const parsed = JSON.parse(file.content);
-        if (Array.isArray(parsed.operations)) state.ops = parsed.operations;
-        if (parsed.terms) state.terms = normalizeTerms(parsed.terms);
-        if (parsed.prepayPlan) state.prepayPlan = normalizePlan(parsed.prepayPlan);
-        if (parsed.updatedAt) state.updatedAt = parsed.updatedAt;
+        // Восстанавливаем все 3 сущности: условия, операции и план досрочек
+        state.terms = normalizeTerms(parsed.terms);
+        state.ops = Array.isArray(parsed.operations) ? parsed.operations : [];
+        state.prepayPlan = normalizePlan(parsed.prepayPlan);
+        state.updatedAt = parsed.updatedAt || new Date().toISOString();
 
         saveLocalAndScheduleGist(true);
         renderTermsForm();
         refreshAll();
         setCloudStatus('ok', 'Синхронизировано', `Загружено из ${gistId.slice(0, 8)}...`);
-        showToast('Данные загружены из Gist');
+        showToast('Загружены условия, история и план из Gist');
       } catch (err) {
         setCloudStatus('error', 'Ошибка Gist', err.message || 'Не удалось загрузить');
         showToast(`Gist: ${err.message}`, true);
@@ -1401,7 +1515,7 @@
         showToast('Платёж добавлен и пересчитан');
       });
 
-      // Подтверждение удаления
+      // Подтверждение удаления одной операции
       document.getElementById('btnCancelDelete').addEventListener('click', () => {
         state.pendingDeleteId = null;
         document.getElementById('confirmDeleteModal').classList.add('hidden');
@@ -1416,7 +1530,20 @@
         showToast('Операция удалена');
       });
 
-      // Диапазон и зум графика
+      // Очистить всю историю
+      document.getElementById('btnClearAllHistory').addEventListener('click', () => {
+        if (state.ops.length === 0) {
+          showToast('История уже пуста');
+          return;
+        }
+        if (!confirm(`Удалить все фактические операции (${state.ops.length})?`)) return;
+        state.ops = [];
+        saveLocalAndScheduleGist();
+        refreshAll();
+        showToast('Вся история очищена');
+      });
+
+      // Диапазон и кнопки зума графика
       document.querySelectorAll('.chart-range-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.chartRange = btn.getAttribute('data-range');
@@ -1430,49 +1557,54 @@
         });
       });
       document.getElementById('btnZoomIn').addEventListener('click', () => {
-        state.chartZoom = Math.min(3, +(state.chartZoom + 0.35).toFixed(2));
-        refreshAll();
+        state.chartZoom = Math.min(4, +(state.chartZoom + 0.4).toFixed(2));
+        renderChart(buildFullSchedule());
       });
       document.getElementById('btnZoomOut').addEventListener('click', () => {
-        state.chartZoom = Math.max(1, +(state.chartZoom - 0.35).toFixed(2));
-        refreshAll();
+        state.chartZoom = Math.max(1, +(state.chartZoom - 0.4).toFixed(2));
+        renderChart(buildFullSchedule());
       });
       document.getElementById('btnZoomReset').addEventListener('click', () => {
         state.chartZoom = 1;
         document.getElementById('chartScrollWrap').scrollLeft = 0;
-        refreshAll();
+        renderChart(buildFullSchedule());
       });
 
-      // План досрочных погашений
+      // План бюджета досрочек
       document.getElementById('btnAddPlanRule').addEventListener('click', () => {
+        const last = state.prepayPlan[state.prepayPlan.length - 1];
+        const nextFrom = last ? last.toMonth + 1 : 1;
+        const nextTo = state.terms.totalMonths > 0 ? Math.max(nextFrom, state.terms.totalMonths) : nextFrom + 11;
         state.prepayPlan.push({
           id: `pp-${Date.now()}`,
-          fromMonth: 5,
-          toMonth: 24,
-          amount: 1000,
-          mode: 'monthly',
+          fromMonth: nextFrom,
+          toMonth: nextTo,
+          budget: 0,
           note: ''
         });
         saveLocalAndScheduleGist();
         refreshAll();
       });
 
-      // Условия кредита
+      // Переключение Аннуитет / Дифференциал БЕЗ сброса введённых значений
       document.querySelectorAll('.paytype-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+          readTermsFromFormIntoState();
           state.terms.paymentType = btn.getAttribute('data-paytype') === 'diff' ? 'diff' : 'annuity';
-          renderTermsForm();
+          updatePayTypeButtons();
         });
       });
 
       document.getElementById('btnAddRatePeriod').addEventListener('click', () => {
+        readTermsFromFormIntoState();
         const last = state.terms.ratePeriods[state.terms.ratePeriods.length - 1];
-        const nextFrom = last ? Math.min(state.terms.totalMonths, last.toMonth + 1) : 1;
+        const nextFrom = last ? last.toMonth + 1 : 1;
+        const nextTo = state.terms.totalMonths > 0 ? Math.max(nextFrom, state.terms.totalMonths) : nextFrom + 11;
         state.terms.ratePeriods.push({
           id: `rp-${Date.now()}`,
           fromMonth: nextFrom,
-          toMonth: state.terms.totalMonths,
-          rate: 13.9,
+          toMonth: nextTo,
+          rate: 0,
           payPrincipal: true,
           label: `Период ${state.terms.ratePeriods.length + 1}`
         });
@@ -1480,26 +1612,11 @@
       });
 
       document.getElementById('btnSaveTerms').addEventListener('click', () => {
-        state.terms.initialPrincipal = Math.max(1, Number(document.getElementById('termPrincipal').value) || DEFAULT_TERMS.initialPrincipal);
-        state.terms.totalMonths = Math.max(1, Math.min(600, parseInt(document.getElementById('termMonths').value, 10) || DEFAULT_TERMS.totalMonths));
-        state.terms.startDate = document.getElementById('termStartDate').value || DEFAULT_TERMS.startDate;
-        state.terms.currency = (document.getElementById('termCurrency').value || 'BYN').trim().toUpperCase().slice(0, 6);
+        readTermsFromFormIntoState();
         state.terms.ratePeriods.sort((a, b) => a.fromMonth - b.fromMonth);
-
         saveLocalAndScheduleGist();
         refreshAll();
         showToast('Условия кредита сохранены');
-      });
-
-      // Сброс к факту
-      document.getElementById('btnQuickReset').addEventListener('click', () => {
-        state.ops = structuredClone(INITIAL_OPERATIONS);
-        state.terms = structuredClone(DEFAULT_TERMS);
-        state.prepayPlan = structuredClone(DEFAULT_PREPAY_PLAN);
-        saveLocalAndScheduleGist();
-        renderTermsForm();
-        refreshAll();
-        showToast('Данные сброшены к факту (01.01.2027)');
       });
 
       // Поиск и фильтр истории
@@ -1525,14 +1642,10 @@
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
-          if (!Array.isArray(parsed.operations)) {
-            showToast('В JSON нет массива operations', true);
-            return;
-          }
-          state.ops = parsed.operations;
-          if (parsed.terms) state.terms = normalizeTerms(parsed.terms);
-          if (parsed.prepayPlan) state.prepayPlan = normalizePlan(parsed.prepayPlan);
-          if (parsed.updatedAt) state.updatedAt = parsed.updatedAt;
+          state.terms = normalizeTerms(parsed.terms);
+          state.ops = Array.isArray(parsed.operations) ? parsed.operations : [];
+          state.prepayPlan = normalizePlan(parsed.prepayPlan);
+          state.updatedAt = parsed.updatedAt || new Date().toISOString();
           saveLocalAndScheduleGist(true);
           renderTermsForm();
           refreshAll();
@@ -1544,7 +1657,7 @@
         }
       });
 
-      // Модалка Gist
+      // Модалка Gist и локальный сброс
       document.getElementById('btnOpenCloud').addEventListener('click', () => {
         loadGistFields();
         openSheet('cloudModal', 'cloudSheet');
@@ -1553,16 +1666,34 @@
       document.getElementById('cloudModal').addEventListener('click', (e) => {
         if (e.target.id === 'cloudModal') closeSheet('cloudModal', 'cloudSheet');
       });
-      document.getElementById('btnGistPush').addEventListener('click', () => gistPush(false));
-      document.getElementById('btnGistPull').addEventListener('click', gistPull);
+      document.getElementById('btnGistPush').addEventListener('click', () => saveToGist(false));
+      document.getElementById('btnGistPull').addEventListener('click', loadFromGist);
       document.getElementById('btnClearGist').addEventListener('click', () => {
         clearTimeout(state.gistTimer);
         localStorage.removeItem(STORAGE_KEYS.gistToken);
         localStorage.removeItem(STORAGE_KEYS.gistId);
         loadGistFields();
         setCloudStatus('local', 'Локально · Gist не настроен', 'Автосохранение отключено');
-        showToast('Данные Gist очищены из браузера');
+        showToast('Настройки Gist очищены');
       });
+      document.getElementById('btnClearLocalData').addEventListener('click', () => {
+        if (!confirm('Очистить все локальные данные (условия, историю, план досрочек)? Облачный Gist не будет изменён.')) return;
+        clearTimeout(state.gistTimer);
+        localStorage.removeItem(STORAGE_KEYS.ops);
+        localStorage.removeItem(STORAGE_KEYS.terms);
+        localStorage.removeItem(STORAGE_KEYS.plan);
+        localStorage.removeItem(STORAGE_KEYS.meta);
+        state.ops = [];
+        state.terms = createEmptyTerms();
+        state.prepayPlan = [];
+        state.updatedAt = '';
+        renderTermsForm();
+        refreshAll();
+        closeSheet('cloudModal', 'cloudSheet');
+        showToast('Локальные данные очищены');
+      });
+
+      bindChartGestures();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
