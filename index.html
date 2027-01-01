@@ -262,7 +262,10 @@
       <section class="glass-card rounded-3xl p-5">
         <div class="flex items-center justify-between mb-2">
           <p class="text-xs font-semibold uppercase tracking-wider text-amber-300/90">Прогноз процентов (30/360)</p>
-          <span id="nextDueDate" class="text-xs text-slate-400 tabular-nums">—</span>
+          <div class="flex items-center gap-1.5">
+            <span id="currentMonthPaidBadge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Проценты за текущий мес. оплачены</span>
+            <span id="nextDueDate" class="text-xs text-slate-400 tabular-nums">—</span>
+          </div>
         </div>
 
         <div class="flex items-baseline justify-between gap-2">
@@ -941,10 +944,77 @@
 
     function getMonthIndexFromDate(dateStr, startDateStr) {
       if (!dateStr || !startDateStr) return 1;
-      const [sy, sm] = startDateStr.split('-').map(Number);
-      const [dy, dm] = dateStr.split('-').map(Number);
-      if (!sy || !sm || !dy || !dm) return 1;
-      return Math.max(1, (dy - sy) * 12 + (dm - sm) + 1);
+      if (dateStr < startDateStr) return 1;
+
+      const [sy, sm, sd] = startDateStr.split('-').map(Number);
+      const [dy, dm, dd] = dateStr.split('-').map(Number);
+      if (!sy || !sm || !sd || !dy || !dm || !dd) return 1;
+
+      let m = (dy - sy) * 12 + (dm - sm) + 1;
+      if (m < 1) m = 1;
+
+      function getMonthEndDate(mIdx) {
+        let targetM = sm + mIdx;
+        let targetY = sy + Math.floor((targetM - 1) / 12);
+        targetM = ((targetM - 1) % 12) + 1;
+        const lastDay = new Date(targetY, targetM, 0).getDate();
+        const day = Math.min(sd, lastDay);
+        return `${targetY}-${String(targetM).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
+
+      function getMonthStartDate(mIdx) {
+        if (mIdx === 1) return startDateStr;
+        const prevEnd = getMonthEndDate(mIdx - 1);
+        const [py, pm, pd] = prevEnd.split('-').map(Number);
+        const nextDate = new Date(py, pm - 1, pd + 1);
+        const ny = nextDate.getFullYear();
+        const nm = nextDate.getMonth() + 1;
+        const nd = nextDate.getDate();
+        return `${ny}-${String(nm).padStart(2, '0')}-${String(nd).padStart(2, '0')}`;
+      }
+
+      for (let testM = Math.max(1, m - 2); testM <= m + 2; testM++) {
+        const start = getMonthStartDate(testM);
+        const end = getMonthEndDate(testM);
+        if (dateStr >= start && dateStr <= end) {
+          return testM;
+        }
+      }
+      return m;
+    }
+
+    function calculateMonthInterest(bal, m, startDateStr) {
+      if (bal <= 0) return 0;
+      let sd = 1;
+      if (startDateStr) {
+        const parts = startDateStr.split('-');
+        if (parts.length === 3) {
+          sd = parseInt(parts[2], 10) || 1;
+        }
+      }
+      const effectiveSd = Math.min(30, Math.max(1, sd));
+      const periodCurr = getRatePeriodForMonth(m);
+      const rateCurr = (Number(periodCurr.rate) || 0) / 100;
+
+      if (m === 1) {
+        let daysFirst = 30;
+        if (effectiveSd > 1) {
+          daysFirst = Math.max(1, 30 - effectiveSd - 1);
+        }
+        return bal * rateCurr * (daysFirst / 360);
+      }
+
+      if (effectiveSd >= 30) {
+        return bal * rateCurr * (30 / 360);
+      }
+
+      const daysPrev = Math.max(0, 30 - effectiveSd);
+      const daysCurr = effectiveSd;
+
+      const periodPrev = getRatePeriodForMonth(m - 1);
+      const ratePrev = (Number(periodPrev.rate) || 0) / 100;
+
+      return bal * (ratePrev * (daysPrev / 360) + rateCurr * (daysCurr / 360));
     }
 
     function getMonthDateLabel(monthIdx) {
@@ -1018,6 +1088,7 @@
 
       const actualTotalByMonth = {};
       const actualPrepayByMonth = {};
+      const actualInterestByMonth = {};
       let lastActualMonth = 0;
       if (state.terms.startDate) {
         for (const op of sortedOps) {
@@ -1027,6 +1098,7 @@
           const m = getMonthIndexFromDate(op.date, state.terms.startDate);
           actualTotalByMonth[m] = (actualTotalByMonth[m] || 0) + prepay + interest;
           actualPrepayByMonth[m] = (actualPrepayByMonth[m] || 0) + prepay;
+          actualInterestByMonth[m] = (actualInterestByMonth[m] || 0) + interest;
           if (m > lastActualMonth) lastActualMonth = m;
         }
       }
@@ -1040,6 +1112,8 @@
       const actualSeries = [];
       const remainingToPlanSeries = [];
       const budgetSeries = [];
+      const interestByMonth = {};
+      const mandatoryPayByMonth = {};
 
       let balBase = initialPrincipal;
       let balPlan = initialPrincipal;
@@ -1055,7 +1129,7 @@
 
         // 1. Сценарий без плановых досрочек
         if (balBase > 0) {
-          const iBase = balBase * rate * (30 / 360);
+          const iBase = calculateMonthInterest(balBase, m, state.terms.startDate);
           intBaseTotal += iBase;
           if (period.payPrincipal) {
             const payBase = state.terms.paymentType === 'diff'
@@ -1074,8 +1148,9 @@
         const targetBudget = Math.max(0, Number(budgets[m - 1]) || 0);
 
         if (balPlan > 0) {
-          iPlan = balPlan * rate * (30 / 360);
+          iPlan = calculateMonthInterest(balPlan, m, state.terms.startDate);
           intPlanTotal += iPlan;
+          interestByMonth[m] = iPlan;
 
           if (!period.payPrincipal) {
             mandatoryPrinc = 0;
@@ -1088,6 +1163,8 @@
             mandatoryPay = Math.min(balPlan + iPlan, ann);
             mandatoryPrinc = Math.min(balPlan, Math.max(0, mandatoryPay - iPlan));
           }
+
+          mandatoryPayByMonth[m] = mandatoryPay;
 
           balPlan = Math.max(0, balPlan - mandatoryPrinc);
 
@@ -1128,7 +1205,7 @@
       const activeMonthIdx = totalMonths > 0 ? Math.min(totalMonths, Math.max(1, currentMonthIdx)) : 1;
       const activePeriod = getRatePeriodForMonth(activeMonthIdx);
       const activeRate = (Number(activePeriod.rate) || 0) / 100;
-      const nextMonthInterest = currentPrincipal * activeRate * (30 / 360);
+      const nextMonthInterest = calculateMonthInterest(currentPrincipal, activeMonthIdx, state.terms.startDate);
       const remActive = Math.max(1, totalMonths - activeMonthIdx + 1);
 
       let nextMandatory = 0;
@@ -1143,12 +1220,15 @@
         ? Math.min(currentPrincipal, Math.max(0, activeBudget - nextMandatory))
         : 0;
 
+      const clampedCurrentMonthIdx = totalMonths > 0 ? Math.min(totalMonths, Math.max(1, currentMonthIdx)) : 1;
+
       return {
         sortedOps,
         totalPrepaid,
         totalPaidInterest,
         currentPrincipal,
         progressPct,
+        currentMonthIdx: clampedCurrentMonthIdx,
         activeMonthIdx,
         activePeriod,
         nextMonthInterest,
@@ -1166,7 +1246,10 @@
         intPlanTotal,
         savedInterest: Math.max(0, intBaseTotal - intPlanTotal),
         closeMonth,
-        actualPrepayByMonth
+        actualPrepayByMonth,
+        actualInterestByMonth,
+        interestByMonth,
+        mandatoryPayByMonth
       };
     }
 
@@ -1183,6 +1266,12 @@
       if (initialPrincipal <= 0 || totalMonths <= 0 || periods.length === 0) {
         return { rows: [], totalSavedInterest: 0 };
       }
+
+      const nowStr = new Date().toISOString().slice(0, 10);
+      const currentMonthIdx = model.currentMonthIdx
+        || (state.terms.startDate && typeof getMonthIndexFromDate === 'function'
+          ? getMonthIndexFromDate(nowStr, state.terms.startDate)
+          : 1);
 
       const actualPrepayByMonth = model.actualPrepayByMonth || {};
       const baseMandByMonth = {};
@@ -1202,7 +1291,7 @@
         // Сценарий Б: без досрочек вообще
         let mandBase = 0;
         if (balBase > 0.01) {
-          const iBase = balBase * rate * (30 / 360);
+          const iBase = calculateMonthInterest(balBase, m, state.terms.startDate);
           intBaseTotal += iBase;
           if (!period.payPrincipal) {
             mandBase = iBase;
@@ -1223,7 +1312,7 @@
           factOnlyClosedAtMonth[m] = true;
         } else {
           factOnlyClosedAtMonth[m] = false;
-          const iFact = balFactOnly * rate * (30 / 360);
+          const iFact = calculateMonthInterest(balFactOnly, m, state.terms.startDate);
           intFactOnlyTotal += iFact;
           let princFact = 0;
           if (!period.payPrincipal) {
@@ -1245,28 +1334,31 @@
         factOnlyMandByMonth[m] = mandFact;
       }
 
-      const rows = periods.map((p, idx) => {
-        const startM = Math.max(1, Math.min(totalMonths, parseInt(p.fromMonth, 10) || 1));
-        const currPay = factOnlyMandByMonth[startM] || 0;
-        const basePay = baseMandByMonth[startM] || 0;
-        const closedEarly = !!factOnlyClosedAtMonth[startM];
-        const diff = currPay - basePay; // отрицательное = экономия
-        return {
-          title: p.label || `Период ${idx + 1}`,
-          fromMonth: startM,
-          rate: Number(p.rate) || 0,
-          currPay,
-          basePay,
-          diff,
-          closedEarly
-        };
-      });
+      const rows = periods
+        .map((p, idx) => {
+          const startM = Math.max(1, Math.min(totalMonths, parseInt(p.fromMonth, 10) || 1));
+          const currPay = factOnlyMandByMonth[startM] || 0;
+          const basePay = baseMandByMonth[startM] || 0;
+          const closedEarly = !!factOnlyClosedAtMonth[startM];
+          const diff = currPay - basePay; // отрицательное = экономия
+          return {
+            title: p.label || `Период ${idx + 1}`,
+            fromMonth: startM,
+            rate: Number(p.rate) || 0,
+            currPay,
+            basePay,
+            diff,
+            closedEarly
+          };
+        })
+        .filter(row => row.fromMonth > currentMonthIdx);
 
       return {
         rows,
         totalSavedInterest: Math.max(0, intBaseTotal - intFactOnlyTotal)
       };
     }
+
 
     function renderPeriodImpact(model) {
       const list = document.getElementById('periodImpactList');
@@ -1951,15 +2043,39 @@
       document.getElementById('kpiPrepaid').textContent = fmtMoney(model.totalPrepaid);
       document.getElementById('kpiPaidInterest').textContent = fmtMoney(model.totalPaidInterest);
 
+      const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const currentMonthIdx = model.currentMonthIdx || 1;
+      const plannedCurrInterest = model.interestByMonth[currentMonthIdx] || 0;
+      const actualCurrInterest = model.actualInterestByMonth[currentMonthIdx] || 0;
+      const isCurrentPaid = actualCurrInterest >= plannedCurrInterest - 1;
+      const canSwitch = isCurrentPaid && currentMonthIdx < totalMonths;
+
+      const displayMonthIdx = canSwitch ? currentMonthIdx + 1 : currentMonthIdx;
+      const displayInterest = canSwitch
+        ? (model.interestByMonth[displayMonthIdx] || 0)
+        : Math.max(0, plannedCurrInterest - actualCurrInterest);
+      const displayMandatory = canSwitch
+        ? (model.mandatoryPayByMonth[displayMonthIdx] || 0)
+        : (model.mandatoryPayByMonth[currentMonthIdx] || model.nextMandatory);
+      const displayPeriod = getRatePeriodForMonth(displayMonthIdx);
+
       document.getElementById('nextDueDate').textContent = state.terms.totalMonths > 0
-        ? `мес. ${model.activeMonthIdx} (${getMonthDateLabel(model.activeMonthIdx)})`
+        ? `мес. ${displayMonthIdx} (${getMonthDateLabel(displayMonthIdx)})`
         : '—';
-      document.getElementById('nextInterestVal').textContent = fmtMoney(model.nextMonthInterest);
-      document.getElementById('nextInterestDelta').textContent = `ставка ${Number(model.activePeriod.rate || 0).toFixed(2)}%`;
-      document.getElementById('nextPlanPaymentVal').textContent = `${fmtMoney(model.nextMandatory)}/мес`;
+
+      const paidBadgeEl = document.getElementById('currentMonthPaidBadge');
+      if (paidBadgeEl) {
+        paidBadgeEl.classList.toggle('hidden', !canSwitch);
+      }
+
+      document.getElementById('nextInterestVal').textContent = fmtMoney(displayInterest);
+      document.getElementById('nextInterestDelta').textContent = `ставка ${Number(displayPeriod.rate || 0).toFixed(2)}%`;
+      document.getElementById('nextPlanPaymentVal').textContent = `${fmtMoney(displayMandatory)}/мес`;
       document.getElementById('paymentTypeLabel').textContent = state.terms.paymentType === 'diff' ? 'Дифференциал' : 'Аннуитет';
       document.getElementById('nextInterestNote').textContent = state.terms.totalMonths > 0
-        ? 'Расчёт по базе 30/360 от даты выдачи (1-й месяц) с учётом фактических операций.'
+        ? (canSwitch
+            ? `Проценты за текущий мес. (${currentMonthIdx}) оплачены. Отображается расчёт для следующего мес. ${displayMonthIdx}.`
+            : `Расчёт по базе 30/360 от даты выдачи (мес. ${displayMonthIdx}) с учётом фактических операций.`)
         : 'Заполните параметры во вкладке «Условия», чтобы рассчитать график от 1-го месяца.';
 
       const closeLabel = model.closeMonth
