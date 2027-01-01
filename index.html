@@ -90,17 +90,18 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* Эквалайзер: колонки и точки-ползунки */
+    /* Эквалайзер: колонки, SVG-линии и точки-ползунки */
     .eq-scroll {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
     .eq-track {
       position: relative;
-      height: 220px;
-      display: flex;
+      height: 230px;
+      display: inline-flex;
+      min-width: 100%;
       align-items: stretch;
-      padding: 18px 8px 26px 8px;
+      padding: 20px 8px 26px 8px;
       background: repeating-linear-gradient(
         to top,
         rgba(148, 163, 184, 0.08) 0px,
@@ -112,6 +113,18 @@
       border: 1px solid rgba(148, 163, 184, 0.14);
       background-color: rgba(2, 6, 23, 0.65);
     }
+    .eq-svg-layer {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      top: 20px;
+      bottom: 26px;
+      width: calc(100% - 16px);
+      height: calc(100% - 46px);
+      pointer-events: none;
+      z-index: 3;
+      overflow: visible;
+    }
     .eq-col {
       position: relative;
       flex: 0 0 46px;
@@ -120,7 +133,8 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
-      padding: 0 4px;
+      padding: 0 5px;
+      z-index: 2;
     }
     .eq-bar-mand {
       width: 100%;
@@ -146,6 +160,10 @@
       z-index: 5;
       transition: transform 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
     }
+    .eq-knob.zero-extra {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.28);
+    }
     .eq-knob.holding {
       transform: translate(-50%, 50%) scale(1.35);
       background: #fde047;
@@ -163,12 +181,12 @@
     }
     .eq-cap-tag {
       position: absolute;
-      top: -16px;
+      top: -17px;
       font-size: 9px;
       font-weight: 700;
       color: #fda4af;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(244, 63, 94, 0.4);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(244, 63, 94, 0.45);
       border-radius: 5px;
       padding: 0 3px;
       white-space: nowrap;
@@ -277,12 +295,12 @@
         <span>Внести платёж</span>
       </button>
 
-      <!-- Комбинированный график Chart.js: План (столбики) vs Факт (линии) -->
+      <!-- Комбинированный график Chart.js: План (столбики) vs Факт (нестековые линии от 0) -->
       <section class="glass-card rounded-3xl p-4 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div>
             <h2 id="chartTitle" class="text-sm font-bold">Платежи и проценты</h2>
-            <p class="text-[11px] text-slate-400">План (столбики) vs Факт (линии)</p>
+            <p class="text-[11px] text-slate-400">Чистый план (столбики) vs Факт (линии от 0)</p>
           </div>
           <span id="planPayoffBadge" class="rounded-lg px-2 py-1 text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 whitespace-nowrap shrink-0">
             Закрытие: —
@@ -329,7 +347,7 @@
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-bold">План досрочных погашений</h2>
-            <p class="text-xs text-slate-400">Фиксированный бюджет в месяц: досрочка = Бюджет − Обязательный платёж</p>
+            <p class="text-xs text-slate-400">Фиксированный бюджет в месяц: досрочка = max(0, Бюджет − Обязательный)</p>
           </div>
           <button id="btnAddPlanRule" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition shrink-0">
             + Добавить
@@ -346,11 +364,20 @@
           <div class="flex items-center justify-between gap-2">
             <div>
               <p class="text-xs font-bold text-purple-200">Черновик бюджета (Hold &amp; Drag)</p>
-              <p class="text-[10px] text-slate-400">Удерживай точку ~250 мс и тяни вверх/вниз (шаг 100)</p>
+              <p class="text-[10px] text-slate-400">Удерживай точку ~240 мс и тяни вверх/вниз (вниз до упора = 0 досрочки)</p>
             </div>
-            <span id="eqLiveReadout" class="rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums bg-slate-900 text-amber-300 border border-slate-700">
+            <span id="eqLiveReadout" class="rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums bg-slate-900 text-amber-300 border border-slate-700 whitespace-nowrap shrink-0">
               Мес. —: —
             </span>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <div class="inline-flex rounded-xl bg-slate-900/90 p-0.5 border border-slate-800">
+              <button type="button" data-eq-range="12" class="eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition">12м</button>
+              <button type="button" data-eq-range="24" class="eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition">24м</button>
+              <button type="button" data-eq-range="all" class="eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-purple-600 text-white transition">Весь</button>
+            </div>
+            <span id="eqCapNote" class="text-[10px] text-slate-400 tabular-nums"></span>
           </div>
 
           <div class="eq-scroll no-scrollbar">
@@ -705,11 +732,12 @@
       updatedAt: '',
       activeTab: 'home',
       chartRange: '60',
+      eqRange: 'all',
       chart: null,
       pendingDeleteId: null,
       gistTimer: null,
       eqOpen: false,
-      draftBudgets: [] // массив помесячных бюджетов (1-based по индексу m-1)
+      draftBudgets: []
     };
 
     function fmtMoney(val, withCurrency = true) {
@@ -728,6 +756,28 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    function formatShortK(val) {
+      if (val >= 1000) {
+        const k = val / 1000;
+        return Number.isInteger(k) || k >= 10 ? `${k.toFixed(1).replace(/\.0$/, '')}к` : `${k.toFixed(1)}к`;
+      }
+      return `${Math.round(val)}`;
+    }
+
+    function calcMedian(arr) {
+      const clean = arr.filter(v => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+      if (clean.length === 0) return 0;
+      const mid = Math.floor(clean.length / 2);
+      return clean.length % 2 === 0 ? (clean[mid - 1] + clean[mid]) / 2 : clean[mid];
+    }
+
+    function computeYCap(budgets, fallbackValues = []) {
+      const med = calcMedian(budgets);
+      if (med > 0) return Math.ceil((med * 1.25) / 100) * 100;
+      const fbMax = Math.max(1000, ...fallbackValues);
+      return Math.ceil((fbMax * 1.25) / 100) * 100;
     }
 
     function showToast(msg, isError = false) {
@@ -907,12 +957,11 @@
       return { rate: 0, payPrincipal: true, label: 'Без ставки' };
     }
 
-    /** Парсинг UI-блоков плана в массив помесячных бюджетов */
+    /** Парсинг UI-блоков плана в массив помесячных бюджетов (0 = без досрочки) */
     function planToMonthlyBudgets(totalMonths, planRules = state.prepayPlan) {
       const arr = new Array(totalMonths).fill(0);
       for (const rule of planRules) {
         const b = Math.max(0, Number(rule.budget) || 0);
-        if (b <= 0) continue;
         const from = Math.max(1, Math.min(totalMonths, parseInt(rule.fromMonth, 10) || 1));
         const to = Math.max(from, Math.min(totalMonths, parseInt(rule.toMonth, 10) || from));
         for (let m = from; m <= to; m++) arr[m - 1] = b;
@@ -920,7 +969,7 @@
       return arr;
     }
 
-    /** Обратный парсинг массива бюджетов в последовательные периоды */
+    /** Обратный парсинг массива бюджетов в последовательные периоды (включая 0 BYN = без досрочки) */
     function monthlyBudgetsToPlan(budgets) {
       const rules = [];
       let i = 0;
@@ -928,21 +977,24 @@
         const b = Math.max(0, Number(budgets[i]) || 0);
         let j = i;
         while (j + 1 < budgets.length && (Number(budgets[j + 1]) || 0) === b) j++;
-        if (b > 0) {
-          rules.push({
-            id: `pp-${Date.now()}-${rules.length + 1}`,
-            fromMonth: i + 1,
-            toMonth: j + 1,
-            budget: b,
-            note: ''
-          });
-        }
+        rules.push({
+          id: `pp-${Date.now()}-${rules.length + 1}`,
+          fromMonth: i + 1,
+          toMonth: j + 1,
+          budget: b,
+          note: b === 0 ? 'Без досрочки' : ''
+        });
         i = j + 1;
       }
       return rules;
     }
 
-    /** Расчёт графика с заданным массивом помесячных бюджетов (или текущим планом) */
+    /**
+     * Расчёт графика:
+     * - Столбики (mandatorySeries + extraPlanSeries) ВСЕГДА показывают ЧИСТЫЙ ЗАДАННЫЙ ПЛАН бюджета,
+     *   без подмены на фактические крупные платежи в прошлых месяцах.
+     * - Линия Факт (actualSeries) показывает реальные платежи и обрывается (null) после последнего месяца с фактом.
+     */
     function buildSchedule(overrideBudgets = null) {
       const sortedOps = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
       const totalPrepaid = sortedOps.reduce((s, o) => s + (Number(o.prepay) || 0), 0);
@@ -954,6 +1006,7 @@
 
       const actualTotalByMonth = {};
       const actualPrepayByMonth = {};
+      let lastActualMonth = 0;
       if (state.terms.startDate) {
         for (const op of sortedOps) {
           const prepay = Number(op.prepay) || 0;
@@ -962,6 +1015,7 @@
           const m = getMonthIndexFromDate(op.date, state.terms.startDate);
           actualTotalByMonth[m] = (actualTotalByMonth[m] || 0) + prepay + interest;
           actualPrepayByMonth[m] = (actualPrepayByMonth[m] || 0) + prepay;
+          if (m > lastActualMonth) lastActualMonth = m;
         }
       }
 
@@ -981,16 +1035,13 @@
       let intPlanTotal = 0;
       let closeMonth = null;
 
-      const nowStr = new Date().toISOString().slice(0, 10);
-      const currentMonthIdx = state.terms.startDate ? getMonthIndexFromDate(nowStr, state.terms.startDate) : 1;
-
       for (let m = 1; m <= totalMonths; m++) {
         labels.push(`${m}`);
         const period = getRatePeriodForMonth(m);
         const rate = (Number(period.rate) || 0) / 100;
         const remN = Math.max(1, totalMonths - m + 1);
 
-        // Без плановых досрочек
+        // 1. Сценарий без плановых досрочек
         if (balBase > 0) {
           const iBase = balBase * rate * (30 / 360);
           intBaseTotal += iBase;
@@ -1003,12 +1054,12 @@
           }
         }
 
-        // С бюджетом
+        // 2. Сценарий с заданным планом бюджета
         let iPlan = 0;
         let mandatoryPrinc = 0;
         let mandatoryPay = 0;
-        let extraPrepay = 0;
-        const targetBudget = Number(budgets[m - 1]) || 0;
+        let plannedExtra = 0;
+        const targetBudget = Math.max(0, Number(budgets[m - 1]) || 0);
 
         if (balPlan > 0) {
           iPlan = balPlan * rate * (30 / 360);
@@ -1028,33 +1079,40 @@
 
           balPlan = Math.max(0, balPlan - mandatoryPrinc);
 
-          const actualPrepay = actualPrepayByMonth[m] || 0;
-          if (actualPrepay > 0) {
-            extraPrepay = Math.min(balPlan, actualPrepay);
-          } else if (targetBudget > 0 && balPlan > 0) {
-            extraPrepay = Math.min(balPlan, Math.max(0, targetBudget - mandatoryPay));
+          // Чистая плановая досрочка (НЕ подменяется фактическим крупным платежом)
+          if (targetBudget > 0 && balPlan > 0) {
+            plannedExtra = Math.min(balPlan, Math.max(0, targetBudget - mandatoryPay));
+          } else {
+            plannedExtra = 0;
           }
 
-          balPlan = Math.max(0, balPlan - extraPrepay);
+          // Для динамики остатка долга учитываем фактическую досрочку, если она была в этом месяце
+          const actualPrepay = actualPrepayByMonth[m] || 0;
+          const appliedExtra = actualPrepay > 0 ? Math.min(balPlan, actualPrepay) : plannedExtra;
+          balPlan = Math.max(0, balPlan - appliedExtra);
+
           if (balPlan <= 0.01 && closeMonth === null) {
             balPlan = 0;
             closeMonth = m;
           }
         }
 
-        const totalPlanMonth = mandatoryPay + extraPrepay;
-        const hasActual = Object.prototype.hasOwnProperty.call(actualTotalByMonth, m) || m <= currentMonthIdx;
-        const actualVal = Object.prototype.hasOwnProperty.call(actualTotalByMonth, m) ? actualTotalByMonth[m] : null;
+        const totalPlanMonth = mandatoryPay + plannedExtra;
+        const hasActualInMonth = Object.prototype.hasOwnProperty.call(actualTotalByMonth, m);
+        const actualVal = hasActualInMonth ? actualTotalByMonth[m] : null;
         const remToPlan = actualVal !== null ? Math.max(0, totalPlanMonth - actualVal) : totalPlanMonth;
 
         mandatorySeries.push(+mandatoryPay.toFixed(2));
-        extraPlanSeries.push(+extraPrepay.toFixed(2));
+        extraPlanSeries.push(+plannedExtra.toFixed(2));
         interestSeries.push(+iPlan.toFixed(2));
-        actualSeries.push(hasActual && actualVal !== null ? +actualVal.toFixed(2) : null);
+        // Зелёная линия «Факт» рисуется только до последнего месяца с реальным платежом (дальше null)
+        actualSeries.push(m <= lastActualMonth && actualVal !== null ? +actualVal.toFixed(2) : null);
         remainingToPlanSeries.push(+remToPlan.toFixed(2));
         budgetSeries.push(targetBudget > 0 ? targetBudget : totalPlanMonth);
       }
 
+      const nowStr = new Date().toISOString().slice(0, 10);
+      const currentMonthIdx = state.terms.startDate ? getMonthIndexFromDate(nowStr, state.terms.startDate) : 1;
       const activeMonthIdx = totalMonths > 0 ? Math.min(totalMonths, Math.max(1, currentMonthIdx)) : 1;
       const activePeriod = getRatePeriodForMonth(activeMonthIdx);
       const activeRate = (Number(activePeriod.rate) || 0) / 100;
@@ -1099,11 +1157,12 @@
       };
     }
 
-    function formatShortK(val) {
-      if (val >= 1000) return `${Math.round(val / 1000)}к`;
-      return `${Math.round(val)}`;
-    }
-
+    /**
+     * Основной график на «Главной»:
+     * - stacked: true ТОЛЬКО для оси `y` (синий + фиолетовый столбики)
+     * - stacked: false для оси `yLines` (зелёная, красная, жёлтая линии независимо от нуля)
+     * - потолок оси Y = Медиана_целевого_бюджета * 1.25
+     */
     function renderMainChart(model) {
       const total = model.labels.length;
       let count = total;
@@ -1117,10 +1176,9 @@
       const interest = model.interestSeries.slice(0, count);
       const actualRaw = model.actualSeries.slice(0, count);
       const remRaw = model.remainingToPlanSeries.slice(0, count);
-      const budgets = model.budgetSeries.slice(0, count);
+      const budgetsSlice = model.budgets.slice(0, count);
 
-      const maxBudget = Math.max(1000, ...budgets, ...mand.map((v, i) => v + (extra[i] || 0)));
-      const yCap = maxBudget * 1.25;
+      const yCap = computeYCap(budgetsSlice, mand.map((v, i) => v + (extra[i] || 0)));
 
       const overflowLabels = {};
       const actualClamped = actualRaw.map((v, i) => {
@@ -1139,7 +1197,7 @@
         id: 'capBadgePlugin',
         afterDatasetsDraw(chart) {
           const { ctx } = chart;
-          const meta = chart.getDatasetMeta(2);
+          const meta = chart.getDatasetMeta(2); // dataset index 2 = Факт
           if (!meta || !meta.data) return;
           ctx.save();
           ctx.font = '700 10px Inter, sans-serif';
@@ -1149,7 +1207,7 @@
             const pt = meta.data[Number(idxStr)];
             if (!pt) return;
             ctx.fillStyle = '#fb7185';
-            ctx.fillText(text, pt.x, pt.y - 4);
+            ctx.fillText(text, pt.x, pt.y - 3);
           });
           ctx.restore();
         }
@@ -1168,6 +1226,7 @@
               type: 'bar',
               label: 'Обязательный платёж',
               data: mand,
+              yAxisID: 'y',
               backgroundColor: 'rgba(59, 130, 246, 0.78)',
               stack: 'plan',
               borderRadius: 2,
@@ -1177,6 +1236,7 @@
               type: 'bar',
               label: 'Плановая досрочка',
               data: extra,
+              yAxisID: 'y',
               backgroundColor: 'rgba(168, 85, 247, 0.48)',
               borderColor: 'rgba(216, 180, 254, 0.7)',
               borderWidth: 1,
@@ -1188,10 +1248,11 @@
               type: 'line',
               label: 'Факт',
               data: actualClamped,
+              yAxisID: 'yLines',
               borderColor: '#34d399',
               backgroundColor: '#34d399',
               borderWidth: 2.2,
-              pointRadius: 2,
+              pointRadius: 2.5,
               spanGaps: false,
               order: 1
             },
@@ -1199,6 +1260,7 @@
               type: 'line',
               label: 'Остаток до плана',
               data: remClamped,
+              yAxisID: 'yLines',
               borderColor: '#ef4444',
               backgroundColor: '#ef4444',
               borderWidth: 2,
@@ -1210,6 +1272,7 @@
               type: 'line',
               label: 'Проценты',
               data: interest,
+              yAxisID: 'yLines',
               borderColor: '#fbbf24',
               backgroundColor: '#fbbf24',
               borderWidth: 2,
@@ -1264,13 +1327,19 @@
                 font: { size: 10 },
                 callback: (v) => formatShortK(v)
               }
+            },
+            yLines: {
+              stacked: false,
+              display: false,
+              min: 0,
+              max: yCap
             }
           }
         }
       });
     }
 
-    /** Интерактивный эквалайзер (черновик) с Hold & Drag */
+    /** Интерактивный эквалайзер (черновик) на весь срок кредита с 3 линиями от 0 и нулевой досрочкой */
     function renderEqualizer() {
       const panel = document.getElementById('equalizerPanel');
       const chevron = document.getElementById('eqToggleChevron');
@@ -1291,24 +1360,66 @@
       const currentModel = buildSchedule(null);
       const draftModel = buildSchedule(state.draftBudgets);
 
-      const maxBudget = Math.max(1000, ...state.draftBudgets, ...draftModel.mandatorySeries);
-      const yCap = maxBudget * 1.25;
+      let visibleCount = totalMonths;
+      if (state.eqRange === '12') visibleCount = Math.min(12, totalMonths);
+      else if (state.eqRange === '24') visibleCount = Math.min(24, totalMonths);
+
+      const yCap = computeYCap(
+        state.draftBudgets.slice(0, visibleCount),
+        draftModel.mandatorySeries.slice(0, visibleCount)
+      );
+      document.getElementById('eqCapNote').textContent = `Потолок: ${formatShortK(yCap)}`;
+
       const track = document.getElementById('eqTrack');
       track.innerHTML = '';
 
-      const innerHeight = 174; // высота рабочей области внутри .eq-track
+      const colWidth = 46;
+      const innerHeight = 184;
+      const svgWidth = Math.max(visibleCount * colWidth, 1);
 
-      for (let i = 0; i < totalMonths; i++) {
+      const toY = (val) => {
+        const clamped = Math.max(0, Math.min(yCap, val));
+        return +(innerHeight - (clamped / yCap) * innerHeight).toFixed(1);
+      };
+
+      const factPts = [];
+      const remPts = [];
+      const intPts = [];
+
+      for (let i = 0; i < visibleCount; i++) {
+        const x = +(i * colWidth + colWidth / 2).toFixed(1);
+        const actual = draftModel.actualSeries[i];
+        const rem = draftModel.remainingToPlanSeries[i] || 0;
+        const intr = draftModel.interestSeries[i] || 0;
+
+        if (actual !== null && actual !== undefined) factPts.push(`${x},${toY(actual)}`);
+        remPts.push(`${x},${toY(rem)}`);
+        intPts.push(`${x},${toY(intr)}`);
+      }
+
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'eq-svg-layer');
+      svg.setAttribute('viewBox', `0 0 ${svgWidth} ${innerHeight}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.innerHTML = `
+        <polyline fill="none" stroke="#fbbf24" stroke-width="2" points="${intPts.join(' ')}" />
+        <polyline fill="none" stroke="#ef4444" stroke-width="2" points="${remPts.join(' ')}" />
+        ${factPts.length > 0 ? `<polyline fill="none" stroke="#34d399" stroke-width="2.4" points="${factPts.join(' ')}" />` : ''}
+      `;
+      track.appendChild(svg);
+
+      for (let i = 0; i < visibleCount; i++) {
         const m = i + 1;
         const mand = draftModel.mandatorySeries[i] || 0;
         const extra = draftModel.extraPlanSeries[i] || 0;
-        const budget = Math.max(mand, Number(state.draftBudgets[i]) || 0);
+        const totalBar = mand + extra;
         const actual = draftModel.actualSeries[i];
 
         const mandPct = Math.min(100, (mand / yCap) * 100);
         const extraPct = Math.min(100 - mandPct, (extra / yCap) * 100);
-        const knobPct = Math.min(100, (budget / yCap) * 100);
+        const knobPct = Math.min(100, (totalBar / yCap) * 100);
         const isOverflow = actual !== null && actual > yCap;
+        const isZeroExtra = extra <= 0.01;
 
         const col = document.createElement('div');
         col.className = 'eq-col';
@@ -1316,7 +1427,7 @@
           ${isOverflow ? `<span class="eq-cap-tag">${formatShortK(actual)}</span>` : ''}
           <div class="eq-bar-extra" style="height:${extraPct}%"></div>
           <div class="eq-bar-mand" style="height:${mandPct}%"></div>
-          <button type="button" class="eq-knob" data-eq-idx="${i}" style="bottom:${knobPct}%" aria-label="Бюджет месяца ${m}"></button>
+          <button type="button" class="eq-knob ${isZeroExtra ? 'zero-extra' : ''}" data-eq-idx="${i}" style="bottom:${knobPct}%" aria-label="Бюджет месяца ${m}"></button>
           <span class="eq-month-lbl">${m}</span>
         `;
         track.appendChild(col);
@@ -1338,32 +1449,40 @@
         monthsEl.className = 'font-bold tabular-nums text-slate-200';
       }
 
-      // Hold & Drag логика (блокирует скролл только при активном перетаскивании)
+      // Hold & Drag логика (опускание до синего столбика = 0 досрочки)
       track.querySelectorAll('.eq-knob').forEach((knob) => {
         const idx = Number(knob.getAttribute('data-eq-idx'));
         let holdTimer = null;
         let activeDrag = false;
         let startY = 0;
-        let startBudget = 0;
+        let startTotal = 0;
 
         const beginDrag = (clientY) => {
           activeDrag = true;
           startY = clientY;
-          startBudget = Math.max(draftModel.mandatorySeries[idx] || 0, Number(state.draftBudgets[idx]) || 0);
+          const mand = draftModel.mandatorySeries[idx] || 0;
+          const extra = draftModel.extraPlanSeries[idx] || 0;
+          startTotal = mand + extra;
           knob.classList.add('holding');
           document.body.style.overflow = 'hidden';
-          document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(startBudget)}`;
+          const txt = extra <= 0.01 ? '0,00 (без досрочки)' : fmtMoney(startTotal);
+          document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${txt}`;
         };
 
         const moveDrag = (clientY) => {
           if (!activeDrag) return;
-          const dy = startY - clientY; // вверх = положительно
-          const deltaBudget = (dy / innerHeight) * yCap;
-          const stepped = Math.round((startBudget + deltaBudget) / 100) * 100;
-          const minAllowed = Math.ceil((draftModel.mandatorySeries[idx] || 0) / 100) * 100;
-          const nextBudget = Math.max(minAllowed, Math.min(yCap * 1.2, stepped));
-          state.draftBudgets[idx] = nextBudget;
-          document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(nextBudget)}`;
+          const dy = startY - clientY;
+          const mand = draftModel.mandatorySeries[idx] || 0;
+          const rawNext = startTotal + (dy / innerHeight) * yCap;
+          if (rawNext <= mand + 40) {
+            state.draftBudgets[idx] = 0;
+            document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: 0,00 (без досрочки)`;
+          } else {
+            const stepped = Math.round(rawNext / 100) * 100;
+            const nextBudget = Math.min(Math.round((yCap * 1.2) / 100) * 100, stepped);
+            state.draftBudgets[idx] = nextBudget;
+            document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(nextBudget)}`;
+          }
           renderEqualizer();
         };
 
@@ -1396,7 +1515,7 @@
 
         knob.addEventListener('mousedown', (e) => {
           e.preventDefault();
-          holdTimer = setTimeout(() => beginDrag(e.clientY), 200);
+          holdTimer = setTimeout(() => beginDrag(e.clientY), 180);
           const onMove = (ev) => moveDrag(ev.clientY);
           const onUp = () => {
             window.removeEventListener('mousemove', onMove);
@@ -1421,7 +1540,9 @@
           card.className = 'rounded-2xl bg-slate-900/85 border border-slate-800 p-3 space-y-2';
           card.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[11px] font-semibold text-blue-300">Фиксированный бюджет в месяц</span>
+              <span class="text-[11px] font-semibold ${rule.budget > 0 ? 'text-blue-300' : 'text-slate-400'}">
+                ${rule.budget > 0 ? 'Фиксированный бюджет в месяц' : 'Без досрочного погашения (0 BYN)'}
+              </span>
               <button type="button" data-pp-del="${rule.id}" class="text-xs text-rose-400 hover:text-rose-300 px-1.5">✕</button>
             </div>
             <div class="grid grid-cols-3 gap-2">
@@ -1435,7 +1556,7 @@
               </div>
               <div>
                 <label class="block text-[10px] text-slate-400">Бюджет/мес</label>
-                <input type="number" min="0" step="100" value="${rule.budget}" data-pp-field="budget" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-emerald-300 font-semibold" />
+                <input type="number" min="0" step="100" value="${rule.budget}" data-pp-field="budget" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums ${rule.budget > 0 ? 'text-emerald-300' : 'text-slate-400'} font-semibold" />
               </div>
             </div>
             <input type="text" value="${escapeHtml(rule.note)}" placeholder="Комментарий к периоду" data-pp-field="note" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 placeholder-slate-600" />
@@ -1787,7 +1908,6 @@
         btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
       });
 
-      // Платежи
       document.getElementById('btnOpenModal').addEventListener('click', () => {
         document.getElementById('opDate').value = new Date().toISOString().slice(0, 10);
         openSheet('paymentModal', 'paymentSheet');
@@ -1835,7 +1955,6 @@
         showToast('Платёж добавлен и пересчитан');
       });
 
-      // Удаление операции
       document.getElementById('btnCancelDelete').addEventListener('click', () => {
         state.pendingDeleteId = null;
         document.getElementById('confirmDeleteModal').classList.add('hidden');
@@ -1850,7 +1969,6 @@
         showToast('Операция удалена');
       });
 
-      // Очистить всю историю
       document.getElementById('btnClearAllHistory').addEventListener('click', () => {
         if (state.ops.length === 0) {
           showToast('История уже пуста');
@@ -1863,7 +1981,6 @@
         showToast('Вся история очищена');
       });
 
-      // Диапазон графика
       document.querySelectorAll('.chart-range-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.chartRange = btn.getAttribute('data-range');
@@ -1877,7 +1994,19 @@
         });
       });
 
-      // Эквалайзер-черновик
+      document.querySelectorAll('.eq-range-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.eqRange = btn.getAttribute('data-eq-range');
+          document.querySelectorAll('.eq-range-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-purple-600 text-white transition'
+              : 'eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition';
+          });
+          renderEqualizer();
+        });
+      });
+
       document.getElementById('btnToggleEqualizer').addEventListener('click', () => {
         state.eqOpen = !state.eqOpen;
         if (state.eqOpen && state.terms.totalMonths > 0) {
@@ -1916,7 +2045,6 @@
         showToast('Черновик применён к плану досрочек');
       });
 
-      // План бюджета
       document.getElementById('btnAddPlanRule').addEventListener('click', () => {
         const last = state.prepayPlan[state.prepayPlan.length - 1];
         const nextFrom = last ? last.toMonth + 1 : 1;
@@ -1933,7 +2061,6 @@
         refreshAll();
       });
 
-      // Условия
       document.querySelectorAll('.paytype-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           readTermsFromFormIntoState();
@@ -1967,11 +2094,9 @@
         showToast('Условия кредита сохранены');
       });
 
-      // Поиск и фильтр истории
       document.getElementById('historySearch').addEventListener('input', refreshAll);
       document.getElementById('historyFilter').addEventListener('change', refreshAll);
 
-      // JSON
       document.getElementById('btnExportJson').addEventListener('click', () => {
         const blob = new Blob([JSON.stringify(buildBackupPayload(), null, 2)], { type: 'application/json;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -2006,7 +2131,6 @@
         }
       });
 
-      // Gist и локальный сброс
       document.getElementById('btnOpenCloud').addEventListener('click', () => {
         loadGistFields();
         openSheet('cloudModal', 'cloudSheet');
