@@ -94,8 +94,11 @@
     .eq-scroll {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
-      touch-action: none;
+      touch-action: pan-x pan-y;
       overscroll-behavior: contain;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
     .eq-track {
       position: relative;
@@ -114,8 +117,11 @@
       border-radius: 14px;
       border: 1px solid rgba(148, 163, 184, 0.14);
       background-color: rgba(2, 6, 23, 0.65);
-      touch-action: none;
+      touch-action: pan-x pan-y;
       overscroll-behavior: contain;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
     .eq-svg-layer {
       position: absolute;
@@ -125,7 +131,7 @@
       pointer-events: none;
       z-index: 3;
       overflow: visible;
-      touch-action: none;
+      touch-action: pan-x pan-y;
       overscroll-behavior: contain;
     }
     .eq-col {
@@ -138,7 +144,7 @@
       align-items: center;
       padding: 0 5px;
       z-index: 2;
-      touch-action: none;
+      touch-action: pan-x pan-y;
       overscroll-behavior: contain;
     }
     .eq-bar-mand {
@@ -164,8 +170,11 @@
       cursor: grab;
       z-index: 5;
       transition: transform 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
-      touch-action: none;
+      touch-action: pan-x pan-y;
       overscroll-behavior: contain;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
     .eq-knob.zero-extra {
       border-color: #3b82f6;
@@ -372,11 +381,11 @@
         <!-- Интерактивный эквалайзер (черновик) -->
         <div id="equalizerPanel" class="hidden rounded-2xl bg-slate-950/70 border border-purple-500/25 p-3.5 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <div>
-              <p class="text-xs font-bold text-purple-200">Черновик бюджета (Hold &amp; Drag)</p>
-              <p class="text-[10px] text-slate-400">Удерживай точку ~240 мс и тяни вверх/вниз (вниз до упора = 0 досрочки)</p>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-purple-200 whitespace-nowrap">Черновик бюджета (Hold &amp; Drag)</p>
+              <p class="text-[10px] text-slate-400">Удерживай точку ~140 мс и тяни вверх/вниз (вниз до упора = 0 досрочки)</p>
             </div>
-            <span id="eqLiveReadout" class="rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums bg-slate-900 text-amber-300 border border-slate-700 whitespace-nowrap shrink-0">
+            <span id="eqLiveReadout" class="whitespace-nowrap shrink-0 tabular-nums min-w-[155px] text-center rounded-lg px-2 py-1 text-[11px] font-bold bg-slate-900 text-amber-300 border border-slate-700">
               Мес. —: —
             </span>
           </div>
@@ -1123,6 +1132,53 @@
       return arr;
     }
 
+    /** Получить индекс текущего месяца по дате */
+    function getCurrentMonthIdx() {
+      const nowStr = new Date().toISOString().slice(0, 10);
+      const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const rawIdx = state.terms.startDate && typeof getMonthIndexFromDate === 'function'
+        ? getMonthIndexFromDate(nowStr, state.terms.startDate)
+        : 1;
+      return totalMonths > 0 ? Math.min(totalMonths, Math.max(1, rawIdx)) : 1;
+    }
+
+    /** Построение бюджетов черновика с принудительной фиксацией прошедших месяцев (m < currentMonthIdx) строго по Истории/факту или 0 досрочки */
+    function getDraftBudgetsWithLockedPast(totalMonths) {
+      const currentMonthIdx = getCurrentMonthIdx();
+      const planBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+      const draft = state.draftBudgets && state.draftBudgets.length === totalMonths
+        ? [...state.draftBudgets]
+        : planBudgets;
+
+      // Для прошедших месяцев (m < currentMonthIdx), если есть фактические досрочные операции, подставляем факт или фиксируем план
+      for (let m = 1; m <= totalMonths; m++) {
+        if (m < currentMonthIdx) {
+          // Прошедшие месяцы считаются исключительно по фактическим операциям из Истории (или 0 досрочки если факта не было)
+          // В эквалайзере для прошлого месяца досрочка должна соответствовать фактически внесённой досрочке из Истории за этот месяц
+          // Найдём фактическую досрочку за месяц m
+          const actualPrepay = getActualPrepayForMonth(m);
+          // Но обязательный платеж + фактический
+          const period = getRatePeriodForMonth(m);
+          // Для эквалайзера черновика фиксируем прошедшие месяцы на их фактический бюджет (обязательный + факт досрочки) или 0 если драфт
+          draft[m - 1] = actualPrepay > 0 ? actualPrepay : 0;
+        }
+      }
+      return draft;
+    }
+
+    function getActualPrepayForMonth(monthIdx) {
+      if (!state.terms.startDate) return 0;
+      const sortedOps = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
+      let total = 0;
+      for (const op of sortedOps) {
+        const prepay = Number(op.prepay) || 0;
+        if (prepay <= 0) continue;
+        const m = getMonthIndexFromDate(op.date, state.terms.startDate);
+        if (m === monthIdx) total += prepay;
+      }
+      return total;
+    }
+
     /** Обратный парсинг массива бюджетов в последовательные периоды (включая 0 BYN = без досрочки) */
     function monthlyBudgetsToPlan(budgets) {
       const rules = [];
@@ -1714,12 +1770,29 @@
         return;
       }
 
+      const currentMonthIdx = getCurrentMonthIdx();
       if (state.draftBudgets.length !== totalMonths) {
         state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
       }
+      // Принудительно фиксируем прошедшие месяцы (m < currentMonthIdx) по фактической досрочке из Истории
+      state.draftBudgets = getDraftBudgetsWithLockedPast(totalMonths);
 
       const currentModel = buildSchedule(null);
-      const draftModel = buildSchedule(state.draftBudgets);
+      
+      // При расчёте сравнения «Черновик vs Текущий план» убедись, что плановый бюджет из черновика применяется строго начиная с текущего месяца (m >= currentMonthIdx), а прошедшие месяцы считаются исключительно по фактическим операциям из «Истории».
+      // Для расчёта draftModel передадим измененный массив бюджетов, где для m < currentMonthIdx бюджет равен фактическому платежу/досрочке или текущему плану (или фактическому расписанию), либо создадим гибридный массив бюджетов для сравнения.
+      const hybridDraftBudgets = [...state.draftBudgets];
+      const actualModel = buildSchedule(new Array(totalMonths).fill(0));
+      for (let m = 1; m <= totalMonths; m++) {
+        if (m < currentMonthIdx) {
+          // Для прошедших месяцев в сравнении черновика используем фактический бюджет из истории (или обязательный если нет досрочки)
+          const actTotal = (actualModel.actualSeries[m - 1] !== null && actualModel.actualSeries[m - 1] !== undefined)
+            ? actualModel.actualSeries[m - 1]
+            : (actualModel.mandatorySeries[m - 1] || 0);
+          hybridDraftBudgets[m - 1] = actTotal;
+        }
+      }
+      const draftModel = buildSchedule(hybridDraftBudgets);
 
       let visibleCount = totalMonths;
       if (state.eqRange === '12') visibleCount = Math.min(12, totalMonths);
@@ -1789,6 +1862,7 @@
 
       for (let i = 0; i < visibleCount; i++) {
         const m = i + 1;
+        const isPast = m < currentMonthIdx;
         const mand = draftModel.mandatorySeries[i] || 0;
         const extra = draftModel.extraPlanSeries[i] || 0;
         const totalBar = mand + extra;
@@ -1804,10 +1878,10 @@
         col.className = 'eq-col';
         col.innerHTML = `
           ${isOverflow ? `<span class="eq-cap-tag">${formatShortK(actual)}</span>` : ''}
-          <div class="eq-bar-extra" style="height:${extraPct}%"></div>
-          <div class="eq-bar-mand" style="height:${mandPct}%"></div>
-          <button type="button" class="eq-knob ${isZeroExtra ? 'zero-extra' : ''}" data-eq-idx="${i}" style="bottom:${knobPct}%" aria-label="Бюджет месяца ${m}"></button>
-          <span class="eq-month-lbl">${m}</span>
+          <div class="eq-bar-extra ${isPast ? 'opacity-50' : ''}" style="height:${extraPct}%"></div>
+          <div class="eq-bar-mand ${isPast ? 'opacity-50' : ''}" style="height:${mandPct}%"></div>
+          <button type="button" class="eq-knob ${isZeroExtra ? 'zero-extra' : ''} ${isPast ? 'opacity-25 pointer-events-none cursor-default' : ''}" data-eq-idx="${i}" style="bottom:${knobPct}%" ${isPast ? 'tabindex="-1" aria-hidden="true"' : ''} aria-label="Бюджет месяца ${m}"></button>
+          <span class="eq-month-lbl ${isPast ? 'opacity-60' : ''}">${m}</span>
         `;
         track.appendChild(col);
       }
@@ -1827,6 +1901,9 @@
         monthsEl.textContent = 'Без изменений';
         monthsEl.className = 'font-bold tabular-nums text-slate-200';
       }
+
+      // Предотвращаем контекстное меню на треке эквалайзера ( iOS Safari)
+      track.addEventListener('contextmenu', (e) => e.preventDefault());
 
       // Hold & Drag логика (опускание до синего столбика = 0 досрочки)
       track.querySelectorAll('.eq-knob').forEach((knob) => {
@@ -1878,25 +1955,49 @@
         };
 
         knob.addEventListener('touchstart', (e) => {
-          if (e.cancelable) e.preventDefault();
           const t = e.touches[0];
+          const startTouchX = t.clientX;
+          const startTouchY = t.clientY;
+
           holdTimer = setTimeout(() => {
             beginDrag(t.clientY);
-          }, 240);
-        }, { passive: false });
+          }, 140);
 
-        knob.addEventListener('touchmove', (e) => {
-          if (e.cancelable) e.preventDefault();
-          if (!activeDrag) return;
-          moveDrag(e.touches[0].clientY);
-        }, { passive: false });
+          const onTouchMove = (ev) => {
+            const curT = ev.touches[0];
+            const dx = Math.abs(curT.clientX - startTouchX);
+            const dy = Math.abs(curT.clientY - startTouchY);
+            if (!activeDrag) {
+              if (dx > 8 || dy > 12) {
+                clearTimeout(holdTimer);
+                holdTimer = null;
+                window.removeEventListener('touchmove', onTouchMove);
+                window.removeEventListener('touchend', onTouchEnd);
+                window.removeEventListener('touchcancel', onTouchEnd);
+              }
+            } else {
+              if (ev.cancelable) ev.preventDefault();
+              moveDrag(curT.clientY);
+            }
+          };
 
-        knob.addEventListener('touchend', endDrag);
-        knob.addEventListener('touchcancel', endDrag);
+          const onTouchEnd = () => {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+            window.removeEventListener('touchmove', onTouchMove);
+            window.removeEventListener('touchend', onTouchEnd);
+            window.removeEventListener('touchcancel', onTouchEnd);
+            endDrag();
+          };
+
+          window.addEventListener('touchmove', onTouchMove, { passive: false });
+          window.addEventListener('touchend', onTouchEnd, { passive: true });
+          window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+        }, { passive: true });
 
         knob.addEventListener('mousedown', (e) => {
           e.preventDefault();
-          holdTimer = setTimeout(() => beginDrag(e.clientY), 180);
+          holdTimer = setTimeout(() => beginDrag(e.clientY), 140);
           const onMove = (ev) => moveDrag(ev.clientY);
           const onUp = () => {
             window.removeEventListener('mousemove', onMove);
