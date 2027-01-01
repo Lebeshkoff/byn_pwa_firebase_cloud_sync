@@ -946,75 +946,135 @@
       if (!dateStr || !startDateStr) return 1;
       if (dateStr < startDateStr) return 1;
 
-      const [sy, sm, sd] = startDateStr.split('-').map(Number);
-      const [dy, dm, dd] = dateStr.split('-').map(Number);
-      if (!sy || !sm || !sd || !dy || !dm || !dd) return 1;
+      const [sy, sm] = startDateStr.split('-').map(Number);
+      const [dy, dm] = dateStr.split('-').map(Number);
+      if (!sy || !sm || !dy || !dm) return 1;
 
       let m = (dy - sy) * 12 + (dm - sm) + 1;
-      if (m < 1) m = 1;
-
-      function getMonthEndDate(mIdx) {
-        let targetM = sm + mIdx;
-        let targetY = sy + Math.floor((targetM - 1) / 12);
-        targetM = ((targetM - 1) % 12) + 1;
-        const lastDay = new Date(targetY, targetM, 0).getDate();
-        const day = Math.min(sd, lastDay);
-        return `${targetY}-${String(targetM).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      }
-
-      function getMonthStartDate(mIdx) {
-        if (mIdx === 1) return startDateStr;
-        const prevEnd = getMonthEndDate(mIdx - 1);
-        const [py, pm, pd] = prevEnd.split('-').map(Number);
-        const nextDate = new Date(py, pm - 1, pd + 1);
-        const ny = nextDate.getFullYear();
-        const nm = nextDate.getMonth() + 1;
-        const nd = nextDate.getDate();
-        return `${ny}-${String(nm).padStart(2, '0')}-${String(nd).padStart(2, '0')}`;
-      }
-
-      for (let testM = Math.max(1, m - 2); testM <= m + 2; testM++) {
-        const start = getMonthStartDate(testM);
-        const end = getMonthEndDate(testM);
-        if (dateStr >= start && dateStr <= end) {
-          return testM;
-        }
-      }
-      return m;
+      return Math.max(1, m);
     }
 
-    function calculateMonthInterest(bal, m, startDateStr) {
+    function calculateMonthInterest(bal, m, startDateStr, opsInMonth = []) {
       if (bal <= 0) return 0;
       let sd = 1;
+      let startYear = 0;
+      let startMonth = 0;
       if (startDateStr) {
         const parts = startDateStr.split('-');
         if (parts.length === 3) {
+          startYear = parseInt(parts[0], 10) || 0;
+          startMonth = parseInt(parts[1], 10) || 0;
           sd = parseInt(parts[2], 10) || 1;
         }
       }
       const effectiveSd = Math.min(30, Math.max(1, sd));
-      const periodCurr = getRatePeriodForMonth(m);
-      const rateCurr = (Number(periodCurr.rate) || 0) / 100;
+
+      // Determine period start and end day range for month m
+      let periodStartDay = 1;
+      let periodEndDay = 30;
 
       if (m === 1) {
-        let daysFirst = 30;
-        if (effectiveSd > 1) {
-          daysFirst = Math.max(1, 30 - effectiveSd - 1);
+        periodStartDay = effectiveSd + 1;
+        periodEndDay = 30;
+      }
+
+      if (periodStartDay > periodEndDay) {
+        // If startDay >= 30 for 1st month, accrue minimal or 0 / 1 day
+        periodStartDay = 30;
+        periodEndDay = 30;
+      }
+
+      // Collect operations (prepayments) in this calendar month m
+      // Each prepay reduces principal from opDay + 1 (if opDay >= 31, from day 1 of next month)
+      // Sort ops by date
+      const sortedOps = [...opsInMonth].sort((a, b) => a.date.localeCompare(b.date));
+      
+      // We will segment the period [periodStartDay, periodEndDay] by operation days and rate change boundary (day effectiveSd + 1)
+      // Note: Rate change boundary between periodPrev and periodCurr happens at effectiveSd + 1 (for m > 1 or transition months).
+      // Specifically, for month m, rate from periodStartDay through effectiveSd is periodPrev (if m > 1, or ratePeriodForMonth(m-1)),
+      // and from effectiveSd + 1 through periodEndDay is periodCurr (ratePeriodForMonth(m)).
+      // Wait, let's re-read rule 3:
+      // "Смена ставки между периодами (например, с 12-го на 13-й месяц) происходит внутри переходного месяца в день startDay + 1 (до startDay включительно действует ставка предыдущего периода, с startDay + 1 — нового)."
+      
+      let currentBal = bal;
+      let totalInterest = 0;
+
+      // Build day segments for month m
+      // Days in month m span from periodStartDay to periodEndDay.
+      // Boundaries to split segments:
+      // 1. Rate change boundary: effectiveSd (day effectiveSd is last day of prev rate, effectiveSd + 1 is first day of new rate).
+      // 2. Prepayment days: for each prepay on date opDate, reduction applies from opDay + 1. If opDay >= 31, it applies next month (so not in this month's [1..30] active reduction, or day > 30).
+      
+      let splitDays = new Set([periodStartDay, periodEndDay + 1]);
+      splitDays.add(effectiveSd + 1); // rate change boundary
+
+      for (const op of sortedOps) {
+        const prepay = Number(op.prepay) || 0;
+        if (prepay <= 0 || !op.date) continue;
+        const [oy, om, od] = op.date.split('-').map(Number);
+        // check if op is in calendar month m
+        const opMonthIdx = getMonthIndexFromDate(op.date, startDateStr);
+        if (opMonthIdx === m) {
+          const reductionDay = od + 1;
+          if (reductionDay <= 30) {
+            splitDays.add(reductionDay);
+          }
         }
-        return bal * rateCurr * (daysFirst / 360);
       }
 
-      if (effectiveSd >= 30) {
-        return bal * rateCurr * (30 / 360);
+      const daysArr = Array.from(splitDays).filter(d => d >= periodStartDay && d <= periodEndDay).sort((a, b) => a - b);
+      // Construct intervals [d1, d2)
+      let intervals = [];
+      let startD = periodStartDay;
+      for (let i = 0; i < daysArr.length; i++) {
+        let d = daysArr[i];
+        if (d > startD) {
+          intervals.push({ from: startD, to: d - 1, bal: currentBal });
+        }
+        // apply prepayments that take effect on day d
+        for (const op of sortedOps) {
+          const prepay = Number(op.prepay) || 0;
+          if (prepay <= 0 || !op.date) continue;
+          const [oy, om, od] = op.date.split('-').map(Number);
+          const opMonthIdx = getMonthIndexFromDate(op.date, startDateStr);
+          if (opMonthIdx === m && od + 1 === d) {
+            currentBal = Math.max(0, currentBal - prepay);
+          }
+        }
+        startD = d;
+      }
+      if (startD <= periodEndDay) {
+        intervals.push({ from: startD, to: periodEndDay, bal: currentBal });
       }
 
-      const daysPrev = Math.max(0, 30 - effectiveSd);
-      const daysCurr = effectiveSd;
+      // If intervals is empty (e.g. periodStartDay > periodEndDay)
+      if (intervals.length === 0 && m === 1) {
+        const days = Math.max(1, 30 - Math.min(30, sd));
+        const periodCurr = getRatePeriodForMonth(m);
+        const rateCurr = (Number(periodCurr.rate) || 0) / 100;
+        return bal * rateCurr * (days / 360);
+      }
 
-      const periodPrev = getRatePeriodForMonth(m - 1);
-      const ratePrev = (Number(periodPrev.rate) || 0) / 100;
+      for (const inter of intervals) {
+        const daysInInter = inter.to - inter.from + 1;
+        if (daysInInter <= 0) continue;
 
-      return bal * (ratePrev * (daysPrev / 360) + rateCurr * (daysCurr / 360));
+        // Determine rate for interval [inter.from, inter.to]
+        // If day <= effectiveSd, rate is from period m-1 (if m > 1) else period m.
+        // If day >= effectiveSd + 1, rate is from period m.
+        let interRate = 0;
+        // Let's check mid-point or start point of interval to decide rate period
+        const midDay = Math.floor((inter.from + inter.to) / 2);
+        let periodForInterval = getRatePeriodForMonth(m);
+        if (m > 1 && midDay <= effectiveSd) {
+          periodForInterval = getRatePeriodForMonth(m - 1);
+        }
+        interRate = (Number(periodForInterval.rate) || 0) / 100;
+
+        totalInterest += inter.bal * interRate * (daysInInter / 360);
+      }
+
+      return totalInterest;
     }
 
     function getMonthDateLabel(monthIdx) {
