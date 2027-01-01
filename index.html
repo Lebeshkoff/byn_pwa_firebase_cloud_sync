@@ -87,13 +87,93 @@
       appearance: none;
       min-height: 44px;
     }
-    .chart-gesture-area {
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Эквалайзер: колонки и точки-ползунки */
+    .eq-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .eq-track {
+      position: relative;
+      height: 220px;
+      display: flex;
+      align-items: stretch;
+      padding: 18px 8px 26px 8px;
+      background: repeating-linear-gradient(
+        to top,
+        rgba(148, 163, 184, 0.08) 0px,
+        rgba(148, 163, 184, 0.08) 1px,
+        transparent 1px,
+        transparent 44px
+      );
+      border-radius: 14px;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      background-color: rgba(2, 6, 23, 0.65);
+    }
+    .eq-col {
+      position: relative;
+      flex: 0 0 46px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 0 4px;
+    }
+    .eq-bar-mand {
+      width: 100%;
+      background: rgba(59, 130, 246, 0.72);
+      border-radius: 4px 4px 0 0;
+    }
+    .eq-bar-extra {
+      width: 100%;
+      background: rgba(168, 85, 247, 0.45);
+      border-top: 1px dashed rgba(216, 180, 254, 0.75);
+    }
+    .eq-knob {
+      position: absolute;
+      left: 50%;
+      transform: translate(-50%, 50%);
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #f8fafc;
+      border: 3px solid #a855f7;
+      box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.25);
+      cursor: grab;
+      z-index: 5;
+      transition: transform 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .eq-knob.holding {
+      transform: translate(-50%, 50%) scale(1.35);
+      background: #fde047;
+      border-color: #eab308;
+      box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.35);
+      cursor: grabbing;
+    }
+    .eq-month-lbl {
+      position: absolute;
+      bottom: -22px;
+      font-size: 10px;
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .eq-cap-tag {
+      position: absolute;
+      top: -16px;
+      font-size: 9px;
+      font-weight: 700;
+      color: #fda4af;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      border-radius: 5px;
+      padding: 0 3px;
+      white-space: nowrap;
+      z-index: 6;
+    }
   </style>
 </head>
 <body class="bg-bg text-slate-50 antialiased selection:bg-blue-500/30">
@@ -104,7 +184,7 @@
 
   <!-- Основной контейнер -->
   <div class="mx-auto w-full max-w-md min-h-screen flex flex-col safe-bottom px-4 safe-top-pad">
-    <!-- Шапка (без кнопки «Сбросить к факту») -->
+    <!-- Шапка -->
     <header class="flex items-center justify-between gap-2 mb-3">
       <div class="min-w-0">
         <div class="flex items-center gap-2">
@@ -141,7 +221,6 @@
           </span>
         </div>
 
-        <!-- Прогресс-бар -->
         <div class="mt-4">
           <div class="flex items-center justify-between text-xs mb-1.5">
             <span id="kpiProgressLabel" class="text-slate-400">Погашено от 0,00</span>
@@ -182,7 +261,7 @@
 
         <div class="mt-3.5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between gap-2">
           <div>
-            <p id="nextPlanPaymentLabel" class="text-[11px] text-slate-400">Обязательный платёж</p>
+            <p class="text-[11px] text-slate-400">Обязательный платёж</p>
             <p id="nextPlanPaymentVal" class="text-base font-bold text-blue-300 tabular-nums mt-0.5">0,00 BYN/мес</p>
           </div>
           <div class="text-right">
@@ -198,19 +277,18 @@
         <span>Внести платёж</span>
       </button>
 
-      <!-- Комбинированный график Chart.js с Pinch-to-Zoom и Pan -->
+      <!-- Комбинированный график Chart.js: План (столбики) vs Факт (линии) -->
       <section class="glass-card rounded-3xl p-4 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div>
             <h2 id="chartTitle" class="text-sm font-bold">Платежи и проценты</h2>
-            <p class="text-[11px] text-slate-400">Щипок двумя пальцами для зума, свайп для скролла</p>
+            <p class="text-[11px] text-slate-400">План (столбики) vs Факт (линии)</p>
           </div>
           <span id="planPayoffBadge" class="rounded-lg px-2 py-1 text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 whitespace-nowrap shrink-0">
             Закрытие: —
           </span>
         </div>
 
-        <!-- Панель диапазона и масштаба -->
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="inline-flex rounded-xl bg-slate-900/90 p-0.5 border border-slate-800">
             <button type="button" data-range="12" class="chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 transition">12м</button>
@@ -218,46 +296,95 @@
             <button type="button" data-range="60" class="chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition">60м</button>
             <button type="button" data-range="all" class="chart-range-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 transition">Весь</button>
           </div>
-
-          <div class="inline-flex items-center gap-1">
-            <button id="btnZoomOut" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700" title="Уменьшить">−</button>
-            <span id="zoomLabel" class="text-[11px] text-slate-400 tabular-nums w-11 text-center">100%</span>
-            <button id="btnZoomIn" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700" title="Увеличить">+</button>
-            <button id="btnZoomReset" type="button" class="px-2 h-7 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700">Сброс</button>
-          </div>
+          <span id="chartCapNote" class="text-[10px] text-slate-400 tabular-nums"></span>
         </div>
 
-        <div id="chartScrollWrap" class="relative w-full overflow-x-auto no-scrollbar rounded-xl chart-gesture-area">
-          <div id="chartInner" class="relative h-64 min-w-full">
-            <canvas id="mainChart"></canvas>
-          </div>
+        <div class="relative w-full h-64">
+          <canvas id="mainChart"></canvas>
         </div>
 
-        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300">
+        <div class="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-[11px] text-slate-300">
           <span class="inline-flex items-center gap-1.5">
             <span class="h-2.5 w-2.5 rounded-sm bg-blue-500"></span> Обязательный платёж
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <span class="h-0.5 w-3.5 bg-amber-400 rounded"></span> Проценты
+            <span class="h-2.5 w-2.5 rounded-sm bg-purple-500/60 border border-purple-300/70"></span> Плановая досрочка
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <span class="h-0.5 w-3.5 bg-red-500 rounded"></span> Итого (бюджет / с досрочкой)
+            <span class="h-0.5 w-3.5 bg-emerald-400 rounded"></span> Факт
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-0.5 w-3.5 bg-red-500 rounded"></span> Остаток до плана
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-0.5 w-3.5 bg-amber-400 rounded"></span> Проценты
           </span>
         </div>
       </section>
     </main>
 
-    <!-- ВКЛАДКА 2: ДЕТАЛИ (ПЛАН ДОСРОЧНЫХ ПОГАШЕНИЙ — ФИКСИРОВАННЫЙ БЮДЖЕТ В МЕСЯЦ) -->
+    <!-- ВКЛАДКА 2: ДЕТАЛИ (ПЛАН ДОСРОЧНЫХ ПОГАШЕНИЙ + ЭКВАЛАЙЗЕР-ЧЕРНОВИК) -->
     <section id="tab-details" class="hidden space-y-4">
       <section class="glass-card rounded-3xl p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-bold">План досрочных погашений</h2>
-            <p class="text-xs text-slate-400">Укажите общий месячный бюджет на кредит: досрочка = Бюджет − Обязательный платёж</p>
+            <p class="text-xs text-slate-400">Фиксированный бюджет в месяц: досрочка = Бюджет − Обязательный платёж</p>
           </div>
           <button id="btnAddPlanRule" type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition shrink-0">
             + Добавить
           </button>
+        </div>
+
+        <button id="btnToggleEqualizer" type="button" class="w-full rounded-2xl py-2.5 px-4 text-xs font-bold bg-purple-600/20 hover:bg-purple-600/30 text-purple-200 border border-purple-400/35 transition flex items-center justify-center gap-2">
+          <span>Эквалайзер бюджета (Предпросмотр)</span>
+          <span id="eqToggleChevron">▼</span>
+        </button>
+
+        <!-- Интерактивный эквалайзер (черновик) -->
+        <div id="equalizerPanel" class="hidden rounded-2xl bg-slate-950/70 border border-purple-500/25 p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold text-purple-200">Черновик бюджета (Hold &amp; Drag)</p>
+              <p class="text-[10px] text-slate-400">Удерживай точку ~250 мс и тяни вверх/вниз (шаг 100)</p>
+            </div>
+            <span id="eqLiveReadout" class="rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums bg-slate-900 text-amber-300 border border-slate-700">
+              Мес. —: —
+            </span>
+          </div>
+
+          <div class="eq-scroll no-scrollbar">
+            <div id="eqTrack" class="eq-track"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-slate-300">
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-blue-500"></span> Обязательный</span>
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-purple-500/60"></span> Досрочка</span>
+            <span class="inline-flex items-center gap-1"><span class="h-0.5 w-3 bg-emerald-400"></span> Факт</span>
+            <span class="inline-flex items-center gap-1"><span class="h-0.5 w-3 bg-red-500"></span> Остаток</span>
+            <span class="inline-flex items-center gap-1"><span class="h-0.5 w-3 bg-amber-400"></span> Проценты</span>
+          </div>
+
+          <!-- Панель сравнения: Черновик vs Текущий план -->
+          <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Черновик vs Текущий план</p>
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-400">Разница по процентам</span>
+              <span id="eqDeltaInterest" class="font-bold tabular-nums text-slate-200">0,00 BYN</span>
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-400">Изменение срока закрытия</span>
+              <span id="eqDeltaMonths" class="font-bold tabular-nums text-slate-200">Без изменений</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button id="btnResetDraft" type="button" class="rounded-xl py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                Сбросить черновик
+              </button>
+              <button id="btnApplyDraft" type="button" class="rounded-xl py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+                Применить изменения
+              </button>
+            </div>
+          </div>
         </div>
 
         <div id="prepayPlanList" class="space-y-2.5"></div>
@@ -265,7 +392,7 @@
         <div class="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between gap-2">
           <div>
             <p class="text-xs text-blue-200">Расчётная досрочка на след. месяц</p>
-            <p id="planNextMonthHint" class="text-[11px] text-slate-400 mt-0.5">Бюджет − (проценты + обязательный ОД)</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Бюджет − (проценты + обязательный ОД)</p>
           </div>
           <p id="planNextMonthVal" class="text-lg font-extrabold text-blue-300 tabular-nums shrink-0">0,00 BYN</p>
         </div>
@@ -354,7 +481,6 @@
         </div>
       </section>
 
-      <!-- Конструктор процентных периодов -->
       <section class="glass-card rounded-3xl p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div>
@@ -491,6 +617,24 @@
     </div>
   </div>
 
+  <!-- Модальное окно: Подтверждение применения черновика эквалайзера -->
+  <div id="confirmApplyDraftModal" class="fixed inset-0 z-[60] hidden sheet-backdrop flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-3xl bg-card border border-slate-700/80 p-5 shadow-2xl space-y-4">
+      <div>
+        <h3 class="text-base font-bold text-white">Применить черновик бюджета?</h3>
+        <p id="applyDraftSummary" class="text-xs text-slate-300 mt-1.5 leading-relaxed"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btnCancelApplyDraft" type="button" class="rounded-xl py-2.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Отмена
+        </button>
+        <button id="btnConfirmApplyDraft" type="button" class="rounded-xl py-2.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          Применить
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Модальная шторка: Облако и бекап (GitHub Gist + локальный сброс) -->
   <div id="cloudModal" class="fixed inset-0 z-50 hidden sheet-backdrop flex items-end justify-center">
     <div id="cloudSheet" class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl bg-card border-t border-slate-700/70 p-5 pb-[calc(env(safe-area-inset-bottom,16px)+20px)] shadow-2xl transform translate-y-full transition-transform duration-300 space-y-4">
@@ -518,9 +662,6 @@
             Загрузить из Gist
           </button>
         </div>
-        <p class="text-[10px] text-slate-400 leading-relaxed">
-          При заполненных Token и Gist ID изменения условий, операций и плана досрочек автоматически сохраняются с задержкой 1.8 сек. Токен хранится только в localStorage.
-        </p>
       </div>
 
       <div class="glass-card rounded-2xl p-3.5 space-y-2">
@@ -546,7 +687,6 @@
     };
     const GIST_FILENAME = 'credit-tracker-backup.json';
 
-    // Полностью чистое начальное состояние (без зашитых демо-данных и дат)
     function createEmptyTerms() {
       return {
         currency: 'BYN',
@@ -565,10 +705,11 @@
       updatedAt: '',
       activeTab: 'home',
       chartRange: '60',
-      chartZoom: 1,
       chart: null,
       pendingDeleteId: null,
-      gistTimer: null
+      gistTimer: null,
+      eqOpen: false,
+      draftBudgets: [] // массив помесячных бюджетов (1-based по индексу m-1)
     };
 
     function fmtMoney(val, withCurrency = true) {
@@ -663,23 +804,17 @@
         const rawOps = localStorage.getItem(STORAGE_KEYS.ops);
         const parsedOps = rawOps ? JSON.parse(rawOps) : null;
         state.ops = Array.isArray(parsedOps) ? parsedOps : [];
-      } catch (_) {
-        state.ops = [];
-      }
+      } catch (_) { state.ops = []; }
 
       try {
         const rawTerms = localStorage.getItem(STORAGE_KEYS.terms);
         state.terms = rawTerms ? normalizeTerms(JSON.parse(rawTerms)) : createEmptyTerms();
-      } catch (_) {
-        state.terms = createEmptyTerms();
-      }
+      } catch (_) { state.terms = createEmptyTerms(); }
 
       try {
         const rawPlan = localStorage.getItem(STORAGE_KEYS.plan);
         state.prepayPlan = rawPlan ? normalizePlan(JSON.parse(rawPlan)) : [];
-      } catch (_) {
-        state.prepayPlan = [];
-      }
+      } catch (_) { state.prepayPlan = []; }
 
       try {
         const rawMeta = localStorage.getItem(STORAGE_KEYS.meta);
@@ -717,13 +852,11 @@
       const token = (localStorage.getItem(STORAGE_KEYS.gistToken) || '').trim();
       const gistId = (localStorage.getItem(STORAGE_KEYS.gistId) || '').trim();
       if (!token || !gistId) return;
-
       setCloudStatus('syncing', 'GitHub Gist · Сохранение...', 'Автосохранение через 1.8 сек');
       clearTimeout(state.gistTimer);
       state.gistTimer = setTimeout(() => saveToGist(true), 1800);
     }
 
-    /** Считывание текущих значений формы «Условия» без сброса полей */
     function readTermsFromFormIntoState() {
       const pEl = document.getElementById('termPrincipal');
       const mEl = document.getElementById('termMonths');
@@ -744,7 +877,6 @@
       });
     }
 
-    /** Индекс месяца (1-based) относительно даты выдачи startDate */
     function getMonthIndexFromDate(dateStr, startDateStr) {
       if (!dateStr || !startDateStr) return 1;
       const [sy, sm] = startDateStr.split('-').map(Number);
@@ -775,14 +907,43 @@
       return { rate: 0, payPrincipal: true, label: 'Без ставки' };
     }
 
-    /** Целевой месячный бюджет из плана досрочек для месяца m (или null, если правило не задано) */
-    function getTargetBudgetForMonth(m) {
-      const rules = state.prepayPlan.filter(r => m >= r.fromMonth && m <= r.toMonth && Number(r.budget) > 0);
-      if (rules.length === 0) return null;
-      return Number(rules[rules.length - 1].budget) || 0;
+    /** Парсинг UI-блоков плана в массив помесячных бюджетов */
+    function planToMonthlyBudgets(totalMonths, planRules = state.prepayPlan) {
+      const arr = new Array(totalMonths).fill(0);
+      for (const rule of planRules) {
+        const b = Math.max(0, Number(rule.budget) || 0);
+        if (b <= 0) continue;
+        const from = Math.max(1, Math.min(totalMonths, parseInt(rule.fromMonth, 10) || 1));
+        const to = Math.max(from, Math.min(totalMonths, parseInt(rule.toMonth, 10) || from));
+        for (let m = from; m <= to; m++) arr[m - 1] = b;
+      }
+      return arr;
     }
 
-    function buildFullSchedule() {
+    /** Обратный парсинг массива бюджетов в последовательные периоды */
+    function monthlyBudgetsToPlan(budgets) {
+      const rules = [];
+      let i = 0;
+      while (i < budgets.length) {
+        const b = Math.max(0, Number(budgets[i]) || 0);
+        let j = i;
+        while (j + 1 < budgets.length && (Number(budgets[j + 1]) || 0) === b) j++;
+        if (b > 0) {
+          rules.push({
+            id: `pp-${Date.now()}-${rules.length + 1}`,
+            fromMonth: i + 1,
+            toMonth: j + 1,
+            budget: b,
+            note: ''
+          });
+        }
+        i = j + 1;
+      }
+      return rules;
+    }
+
+    /** Расчёт графика с заданным массивом помесячных бюджетов (или текущим планом) */
+    function buildSchedule(overrideBudgets = null) {
       const sortedOps = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
       const totalPrepaid = sortedOps.reduce((s, o) => s + (Number(o.prepay) || 0), 0);
       const totalPaidInterest = sortedOps.reduce((s, o) => s + (Number(o.interest) || 0), 0);
@@ -791,21 +952,28 @@
       const currentPrincipal = Math.max(0, initialPrincipal - totalPrepaid);
       const progressPct = initialPrincipal > 0 ? Math.min(100, (totalPrepaid / initialPrincipal) * 100) : 0;
 
-      // Группируем фактические досрочки по номеру месяца от даты выдачи
+      const actualTotalByMonth = {};
       const actualPrepayByMonth = {};
       if (state.terms.startDate) {
         for (const op of sortedOps) {
-          const amt = Number(op.prepay) || 0;
-          if (amt <= 0) continue;
+          const prepay = Number(op.prepay) || 0;
+          const interest = Number(op.interest) || 0;
+          if (prepay <= 0 && interest <= 0) continue;
           const m = getMonthIndexFromDate(op.date, state.terms.startDate);
-          actualPrepayByMonth[m] = (actualPrepayByMonth[m] || 0) + amt;
+          actualTotalByMonth[m] = (actualTotalByMonth[m] || 0) + prepay + interest;
+          actualPrepayByMonth[m] = (actualPrepayByMonth[m] || 0) + prepay;
         }
       }
 
+      const budgets = overrideBudgets || planToMonthlyBudgets(totalMonths, state.prepayPlan);
+
       const labels = [];
       const mandatorySeries = [];
+      const extraPlanSeries = [];
       const interestSeries = [];
-      const totalWithPlanSeries = [];
+      const actualSeries = [];
+      const remainingToPlanSeries = [];
+      const budgetSeries = [];
 
       let balBase = initialPrincipal;
       let balPlan = initialPrincipal;
@@ -813,10 +981,8 @@
       let intPlanTotal = 0;
       let closeMonth = null;
 
-      let firstMonthInterest = 0;
-      let firstMonthMandatory = 0;
-      let firstMonthPrepay = 0;
-      let firstMonthPeriod = getRatePeriodForMonth(1);
+      const nowStr = new Date().toISOString().slice(0, 10);
+      const currentMonthIdx = state.terms.startDate ? getMonthIndexFromDate(nowStr, state.terms.startDate) : 1;
 
       for (let m = 1; m <= totalMonths; m++) {
         labels.push(`${m}`);
@@ -824,7 +990,7 @@
         const rate = (Number(period.rate) || 0) / 100;
         const remN = Math.max(1, totalMonths - m + 1);
 
-        // 1. Сценарий БЕЗ плановых досрочек
+        // Без плановых досрочек
         if (balBase > 0) {
           const iBase = balBase * rate * (30 / 360);
           intBaseTotal += iBase;
@@ -837,11 +1003,12 @@
           }
         }
 
-        // 2. Сценарий с бюджетом (и учётом фактических досрочек по их датам)
+        // С бюджетом
         let iPlan = 0;
         let mandatoryPrinc = 0;
         let mandatoryPay = 0;
         let extraPrepay = 0;
+        const targetBudget = Number(budgets[m - 1]) || 0;
 
         if (balPlan > 0) {
           iPlan = balPlan * rate * (30 / 360);
@@ -861,55 +1028,48 @@
 
           balPlan = Math.max(0, balPlan - mandatoryPrinc);
 
-          const actualForMonth = actualPrepayByMonth[m] || 0;
-          const targetBudget = getTargetBudgetForMonth(m);
-
-          if (actualForMonth > 0) {
-            extraPrepay = Math.min(balPlan, actualForMonth);
-          } else if (targetBudget !== null && balPlan > 0) {
-            // Плановая_досрочка = max(0, Целевой_бюджет - Обязательный_платёж)
-            const calcExtra = Math.max(0, targetBudget - mandatoryPay);
-            extraPrepay = Math.min(balPlan, calcExtra);
+          const actualPrepay = actualPrepayByMonth[m] || 0;
+          if (actualPrepay > 0) {
+            extraPrepay = Math.min(balPlan, actualPrepay);
+          } else if (targetBudget > 0 && balPlan > 0) {
+            extraPrepay = Math.min(balPlan, Math.max(0, targetBudget - mandatoryPay));
           }
 
           balPlan = Math.max(0, balPlan - extraPrepay);
-
           if (balPlan <= 0.01 && closeMonth === null) {
             balPlan = 0;
             closeMonth = m;
           }
         }
 
-        if (m === 1) {
-          firstMonthPeriod = period;
-          firstMonthInterest = iPlan;
-          firstMonthMandatory = mandatoryPay;
-          firstMonthPrepay = extraPrepay;
-        }
+        const totalPlanMonth = mandatoryPay + extraPrepay;
+        const hasActual = Object.prototype.hasOwnProperty.call(actualTotalByMonth, m) || m <= currentMonthIdx;
+        const actualVal = Object.prototype.hasOwnProperty.call(actualTotalByMonth, m) ? actualTotalByMonth[m] : null;
+        const remToPlan = actualVal !== null ? Math.max(0, totalPlanMonth - actualVal) : totalPlanMonth;
 
         mandatorySeries.push(+mandatoryPay.toFixed(2));
+        extraPlanSeries.push(+extraPrepay.toFixed(2));
         interestSeries.push(+iPlan.toFixed(2));
-        totalWithPlanSeries.push(+(mandatoryPay + extraPrepay).toFixed(2));
+        actualSeries.push(hasActual && actualVal !== null ? +actualVal.toFixed(2) : null);
+        remainingToPlanSeries.push(+remToPlan.toFixed(2));
+        budgetSeries.push(targetBudget > 0 ? targetBudget : totalPlanMonth);
       }
 
-      // Для карточки «Прогноз процентов» показываем текущий остаток * ставку 1-го активного периода (30/360)
-      const activeMonthIdx = state.terms.startDate
-        ? Math.min(Math.max(1, totalMonths), getMonthIndexFromDate(new Date().toISOString().slice(0, 10), state.terms.startDate))
-        : 1;
+      const activeMonthIdx = totalMonths > 0 ? Math.min(totalMonths, Math.max(1, currentMonthIdx)) : 1;
       const activePeriod = getRatePeriodForMonth(activeMonthIdx);
       const activeRate = (Number(activePeriod.rate) || 0) / 100;
       const nextMonthInterest = currentPrincipal * activeRate * (30 / 360);
+      const remActive = Math.max(1, totalMonths - activeMonthIdx + 1);
 
       let nextMandatory = 0;
-      const remActive = Math.max(1, totalMonths - activeMonthIdx + 1);
       if (currentPrincipal > 0 && totalMonths > 0) {
         if (!activePeriod.payPrincipal) nextMandatory = nextMonthInterest;
         else if (state.terms.paymentType === 'diff') nextMandatory = (currentPrincipal / remActive) + nextMonthInterest;
         else nextMandatory = pmt(activeRate / 12, remActive, currentPrincipal);
       }
 
-      const activeBudget = getTargetBudgetForMonth(activeMonthIdx);
-      const nextPlannedPrepay = activeBudget !== null
+      const activeBudget = Number(budgets[activeMonthIdx - 1]) || 0;
+      const nextPlannedPrepay = activeBudget > 0
         ? Math.min(currentPrincipal, Math.max(0, activeBudget - nextMandatory))
         : 0;
 
@@ -926,79 +1086,136 @@
         nextPlannedPrepay,
         labels,
         mandatorySeries,
+        extraPlanSeries,
         interestSeries,
-        totalWithPlanSeries,
+        actualSeries,
+        remainingToPlanSeries,
+        budgetSeries,
+        budgets,
         intBaseTotal,
         intPlanTotal,
         savedInterest: Math.max(0, intBaseTotal - intPlanTotal),
-        closeMonth,
-        firstMonthInterest,
-        firstMonthMandatory,
-        firstMonthPrepay,
-        firstMonthPeriod
+        closeMonth
       };
     }
 
-    function getSlicedSchedule(model) {
+    function formatShortK(val) {
+      if (val >= 1000) return `${Math.round(val / 1000)}к`;
+      return `${Math.round(val)}`;
+    }
+
+    function renderMainChart(model) {
       const total = model.labels.length;
       let count = total;
       if (state.chartRange === '12') count = Math.min(12, total);
       else if (state.chartRange === '24') count = Math.min(24, total);
       else if (state.chartRange === '60') count = Math.min(60, total);
-      return {
-        labels: model.labels.slice(0, count),
-        mandatorySeries: model.mandatorySeries.slice(0, count),
-        interestSeries: model.interestSeries.slice(0, count),
-        totalWithPlanSeries: model.totalWithPlanSeries.slice(0, count)
-      };
-    }
 
-    function renderChart(model) {
-      const sliced = getSlicedSchedule(model);
-      const wrap = document.getElementById('chartScrollWrap');
-      const inner = document.getElementById('chartInner');
-      const baseWidth = wrap.clientWidth || 340;
-      inner.style.width = `${Math.round(baseWidth * state.chartZoom)}px`;
-      document.getElementById('zoomLabel').textContent = `${Math.round(state.chartZoom * 100)}%`;
+      const labels = model.labels.slice(0, count);
+      const mand = model.mandatorySeries.slice(0, count);
+      const extra = model.extraPlanSeries.slice(0, count);
+      const interest = model.interestSeries.slice(0, count);
+      const actualRaw = model.actualSeries.slice(0, count);
+      const remRaw = model.remainingToPlanSeries.slice(0, count);
+      const budgets = model.budgetSeries.slice(0, count);
+
+      const maxBudget = Math.max(1000, ...budgets, ...mand.map((v, i) => v + (extra[i] || 0)));
+      const yCap = maxBudget * 1.25;
+
+      const overflowLabels = {};
+      const actualClamped = actualRaw.map((v, i) => {
+        if (v === null || v === undefined) return null;
+        if (v > yCap) {
+          overflowLabels[i] = formatShortK(v);
+          return yCap;
+        }
+        return v;
+      });
+      const remClamped = remRaw.map(v => Math.min(v, yCap));
+
+      document.getElementById('chartCapNote').textContent = `Потолок: ${formatShortK(yCap)}`;
+
+      const capBadgePlugin = {
+        id: 'capBadgePlugin',
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          const meta = chart.getDatasetMeta(2);
+          if (!meta || !meta.data) return;
+          ctx.save();
+          ctx.font = '700 10px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          Object.entries(overflowLabels).forEach(([idxStr, text]) => {
+            const pt = meta.data[Number(idxStr)];
+            if (!pt) return;
+            ctx.fillStyle = '#fb7185';
+            ctx.fillText(text, pt.x, pt.y - 4);
+          });
+          ctx.restore();
+        }
+      };
 
       const ctx = document.getElementById('mainChart').getContext('2d');
       if (state.chart) state.chart.destroy();
 
       state.chart = new Chart(ctx, {
         type: 'bar',
+        plugins: [capBadgePlugin],
         data: {
-          labels: sliced.labels,
+          labels,
           datasets: [
             {
               type: 'bar',
               label: 'Обязательный платёж',
-              data: sliced.mandatorySeries,
-              backgroundColor: 'rgba(59, 130, 246, 0.72)',
-              borderRadius: 3,
-              barPercentage: 0.78,
+              data: mand,
+              backgroundColor: 'rgba(59, 130, 246, 0.78)',
+              stack: 'plan',
+              borderRadius: 2,
+              order: 4
+            },
+            {
+              type: 'bar',
+              label: 'Плановая досрочка',
+              data: extra,
+              backgroundColor: 'rgba(168, 85, 247, 0.48)',
+              borderColor: 'rgba(216, 180, 254, 0.7)',
+              borderWidth: 1,
+              stack: 'plan',
+              borderRadius: 2,
               order: 3
             },
             {
               type: 'line',
+              label: 'Факт',
+              data: actualClamped,
+              borderColor: '#34d399',
+              backgroundColor: '#34d399',
+              borderWidth: 2.2,
+              pointRadius: 2,
+              spanGaps: false,
+              order: 1
+            },
+            {
+              type: 'line',
+              label: 'Остаток до плана',
+              data: remClamped,
+              borderColor: '#ef4444',
+              backgroundColor: '#ef4444',
+              borderWidth: 2,
+              pointRadius: 0,
+              tension: 0.2,
+              order: 2
+            },
+            {
+              type: 'line',
               label: 'Проценты',
-              data: sliced.interestSeries,
+              data: interest,
               borderColor: '#fbbf24',
               backgroundColor: '#fbbf24',
               borderWidth: 2,
               pointRadius: 0,
               tension: 0.25,
               order: 2
-            },
-            {
-              type: 'line',
-              label: 'Итого (бюджет / с досрочкой)',
-              data: sliced.totalWithPlanSeries,
-              borderColor: '#ef4444',
-              backgroundColor: '#ef4444',
-              borderWidth: 2.4,
-              pointRadius: 0,
-              tension: 0.2,
-              order: 1
             }
           ]
         },
@@ -1020,21 +1237,32 @@
                   const m = parseInt(items[0]?.label, 10) || 1;
                   return `Месяц ${m} (${getMonthDateLabel(m)})`;
                 },
-                label: (c) => `${c.dataset.label}: ${fmtMoney(c.parsed.y)}`
+                label: (c) => {
+                  const idx = c.dataIndex;
+                  if (c.dataset.label === 'Факт' && overflowLabels[idx]) {
+                    return `Факт: ${fmtMoney(actualRaw[idx])} (выше потолка)`;
+                  }
+                  if (c.parsed.y === null || c.parsed.y === undefined) return null;
+                  return `${c.dataset.label}: ${fmtMoney(c.parsed.y)}`;
+                }
               }
             }
           },
           scales: {
             x: {
+              stacked: true,
               grid: { display: false },
-              ticks: { color: '#94a3b8', font: { size: 10 }, maxTicksLimit: state.chartZoom > 1 ? 24 : 12 }
+              ticks: { color: '#94a3b8', font: { size: 10 }, maxTicksLimit: 12 }
             },
             y: {
+              stacked: true,
+              min: 0,
+              max: yCap,
               grid: { color: 'rgba(148, 163, 184, 0.1)' },
               ticks: {
                 color: '#94a3b8',
                 font: { size: 10 },
-                callback: (v) => v >= 1000 ? `${(v / 1000).toFixed(0)}к` : v
+                callback: (v) => formatShortK(v)
               }
             }
           }
@@ -1042,49 +1270,142 @@
       });
     }
 
-    /** Pinch-to-Zoom (2 пальца) и Pan (1 палец) для контейнера графика */
-    function bindChartGestures() {
-      const wrap = document.getElementById('chartScrollWrap');
-      let pinchStartDist = null;
-      let pinchStartZoom = 1;
-      let panStartX = null;
-      let panStartScroll = 0;
+    /** Интерактивный эквалайзер (черновик) с Hold & Drag */
+    function renderEqualizer() {
+      const panel = document.getElementById('equalizerPanel');
+      const chevron = document.getElementById('eqToggleChevron');
+      panel.classList.toggle('hidden', !state.eqOpen);
+      chevron.textContent = state.eqOpen ? '▲' : '▼';
+      if (!state.eqOpen) return;
 
-      wrap.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) {
-          e.preventDefault();
-          const dx = e.touches[0].clientX - e.touches[1].clientX;
-          const dy = e.touches[0].clientY - e.touches[1].clientY;
-          pinchStartDist = Math.hypot(dx, dy);
-          pinchStartZoom = state.chartZoom;
-          panStartX = null;
-        } else if (e.touches.length === 1) {
-          panStartX = e.touches[0].clientX;
-          panStartScroll = wrap.scrollLeft;
-        }
-      }, { passive: false });
+      const totalMonths = Math.max(0, state.terms.totalMonths || 0);
+      if (totalMonths === 0) {
+        document.getElementById('eqTrack').innerHTML = '<div class="w-full flex items-center justify-center text-xs text-slate-500">Укажите срок кредита во вкладке «Условия»</div>';
+        return;
+      }
 
-      wrap.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && pinchStartDist) {
-          e.preventDefault();
-          const dx = e.touches[0].clientX - e.touches[1].clientX;
-          const dy = e.touches[0].clientY - e.touches[1].clientY;
-          const dist = Math.hypot(dx, dy);
-          const ratio = dist / Math.max(1, pinchStartDist);
-          const nextZoom = Math.min(4, Math.max(1, +(pinchStartZoom * ratio).toFixed(2)));
-          if (Math.abs(nextZoom - state.chartZoom) >= 0.05) {
-            state.chartZoom = nextZoom;
-            renderChart(buildFullSchedule());
+      if (state.draftBudgets.length !== totalMonths) {
+        state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+      }
+
+      const currentModel = buildSchedule(null);
+      const draftModel = buildSchedule(state.draftBudgets);
+
+      const maxBudget = Math.max(1000, ...state.draftBudgets, ...draftModel.mandatorySeries);
+      const yCap = maxBudget * 1.25;
+      const track = document.getElementById('eqTrack');
+      track.innerHTML = '';
+
+      const innerHeight = 174; // высота рабочей области внутри .eq-track
+
+      for (let i = 0; i < totalMonths; i++) {
+        const m = i + 1;
+        const mand = draftModel.mandatorySeries[i] || 0;
+        const extra = draftModel.extraPlanSeries[i] || 0;
+        const budget = Math.max(mand, Number(state.draftBudgets[i]) || 0);
+        const actual = draftModel.actualSeries[i];
+
+        const mandPct = Math.min(100, (mand / yCap) * 100);
+        const extraPct = Math.min(100 - mandPct, (extra / yCap) * 100);
+        const knobPct = Math.min(100, (budget / yCap) * 100);
+        const isOverflow = actual !== null && actual > yCap;
+
+        const col = document.createElement('div');
+        col.className = 'eq-col';
+        col.innerHTML = `
+          ${isOverflow ? `<span class="eq-cap-tag">${formatShortK(actual)}</span>` : ''}
+          <div class="eq-bar-extra" style="height:${extraPct}%"></div>
+          <div class="eq-bar-mand" style="height:${mandPct}%"></div>
+          <button type="button" class="eq-knob" data-eq-idx="${i}" style="bottom:${knobPct}%" aria-label="Бюджет месяца ${m}"></button>
+          <span class="eq-month-lbl">${m}</span>
+        `;
+        track.appendChild(col);
+      }
+
+      // Дельта Черновик vs Текущий план
+      const deltaInt = draftModel.intPlanTotal - currentModel.intPlanTotal;
+      const intEl = document.getElementById('eqDeltaInterest');
+      intEl.textContent = `${deltaInt > 0 ? '+' : ''}${fmtMoney(deltaInt)}`;
+      intEl.className = `font-bold tabular-nums ${deltaInt < -0.01 ? 'text-emerald-400' : (deltaInt > 0.01 ? 'text-rose-400' : 'text-slate-200')}`;
+
+      const monthsEl = document.getElementById('eqDeltaMonths');
+      if (currentModel.closeMonth && draftModel.closeMonth) {
+        const diffM = draftModel.closeMonth - currentModel.closeMonth;
+        monthsEl.textContent = diffM === 0 ? 'Без изменений' : `${diffM > 0 ? '+' : ''}${diffM} мес.`;
+        monthsEl.className = `font-bold tabular-nums ${diffM < 0 ? 'text-emerald-400' : (diffM > 0 ? 'text-rose-400' : 'text-slate-200')}`;
+      } else {
+        monthsEl.textContent = 'Без изменений';
+        monthsEl.className = 'font-bold tabular-nums text-slate-200';
+      }
+
+      // Hold & Drag логика (блокирует скролл только при активном перетаскивании)
+      track.querySelectorAll('.eq-knob').forEach((knob) => {
+        const idx = Number(knob.getAttribute('data-eq-idx'));
+        let holdTimer = null;
+        let activeDrag = false;
+        let startY = 0;
+        let startBudget = 0;
+
+        const beginDrag = (clientY) => {
+          activeDrag = true;
+          startY = clientY;
+          startBudget = Math.max(draftModel.mandatorySeries[idx] || 0, Number(state.draftBudgets[idx]) || 0);
+          knob.classList.add('holding');
+          document.body.style.overflow = 'hidden';
+          document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(startBudget)}`;
+        };
+
+        const moveDrag = (clientY) => {
+          if (!activeDrag) return;
+          const dy = startY - clientY; // вверх = положительно
+          const deltaBudget = (dy / innerHeight) * yCap;
+          const stepped = Math.round((startBudget + deltaBudget) / 100) * 100;
+          const minAllowed = Math.ceil((draftModel.mandatorySeries[idx] || 0) / 100) * 100;
+          const nextBudget = Math.max(minAllowed, Math.min(yCap * 1.2, stepped));
+          state.draftBudgets[idx] = nextBudget;
+          document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(nextBudget)}`;
+          renderEqualizer();
+        };
+
+        const endDrag = () => {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+          if (activeDrag) {
+            activeDrag = false;
+            document.body.style.overflow = '';
+            knob.classList.remove('holding');
           }
-        } else if (e.touches.length === 1 && panStartX !== null) {
-          const dx = panStartX - e.touches[0].clientX;
-          wrap.scrollLeft = panStartScroll + dx;
-        }
-      }, { passive: false });
+        };
 
-      wrap.addEventListener('touchend', () => {
-        pinchStartDist = null;
-        panStartX = null;
+        knob.addEventListener('touchstart', (e) => {
+          const t = e.touches[0];
+          holdTimer = setTimeout(() => {
+            e.preventDefault();
+            beginDrag(t.clientY);
+          }, 240);
+        }, { passive: false });
+
+        knob.addEventListener('touchmove', (e) => {
+          if (!activeDrag) return;
+          e.preventDefault();
+          moveDrag(e.touches[0].clientY);
+        }, { passive: false });
+
+        knob.addEventListener('touchend', endDrag);
+        knob.addEventListener('touchcancel', endDrag);
+
+        knob.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          holdTimer = setTimeout(() => beginDrag(e.clientY), 200);
+          const onMove = (ev) => moveDrag(ev.clientY);
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            endDrag();
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
       });
     }
 
@@ -1093,7 +1414,7 @@
       list.innerHTML = '';
 
       if (state.prepayPlan.length === 0) {
-        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Правил бюджета пока нет. Нажми «+ Добавить».</p>';
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Правил бюджета пока нет. Нажми «+ Добавить» или открой эквалайзер.</p>';
       } else {
         state.prepayPlan.forEach((rule) => {
           const card = document.createElement('div');
@@ -1132,6 +1453,7 @@
           if (field === 'note') rule.note = el.value;
           else if (field === 'budget') rule.budget = Math.max(0, Number(el.value) || 0);
           else rule[field] = Math.max(1, parseInt(el.value, 10) || 1);
+          state.draftBudgets = [];
           saveLocalAndScheduleGist();
           refreshAll();
         });
@@ -1141,6 +1463,7 @@
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-pp-del');
           state.prepayPlan = state.prepayPlan.filter(r => r.id !== id);
+          state.draftBudgets = [];
           saveLocalAndScheduleGist();
           refreshAll();
           showToast('Правило бюджета удалено');
@@ -1223,7 +1546,6 @@
       const q = (document.getElementById('historySearch').value || '').trim().toLowerCase();
       const filter = document.getElementById('historyFilter').value;
 
-      // Динамическое событие выдачи кредита из даты в «Условиях» (только для отображения, не хранится как хардкод)
       const displayOps = [...sortedOps];
       if (state.terms.startDate) {
         displayOps.push({
@@ -1299,7 +1621,7 @@
     }
 
     function refreshAll() {
-      const model = buildFullSchedule();
+      const model = buildSchedule(null);
 
       document.getElementById('headerMeta').textContent = `${state.terms.currency || 'BYN'} · База 30/360`;
       document.getElementById('kpiPrincipal').textContent = fmtMoney(model.currentPrincipal);
@@ -1337,7 +1659,8 @@
       document.getElementById('cmpCloseMonth').textContent = closeLabel;
 
       renderPrepayPlan(model);
-      renderChart(model);
+      renderEqualizer();
+      renderMainChart(model);
       renderHistory(model.sortedOps);
     }
 
@@ -1352,7 +1675,7 @@
         btn.classList.toggle('text-slate-400', !active);
       });
       if (tabName === 'terms') renderTermsForm();
-      if (tabName === 'home') refreshAll();
+      if (tabName === 'home' || tabName === 'details') refreshAll();
     }
 
     function openSheet(modalId, sheetId) {
@@ -1442,11 +1765,11 @@
         if (!file || !file.content) throw new Error('В Gist не найден JSON-файл');
 
         const parsed = JSON.parse(file.content);
-        // Восстанавливаем все 3 сущности: условия, операции и план досрочек
         state.terms = normalizeTerms(parsed.terms);
         state.ops = Array.isArray(parsed.operations) ? parsed.operations : [];
         state.prepayPlan = normalizePlan(parsed.prepayPlan);
         state.updatedAt = parsed.updatedAt || new Date().toISOString();
+        state.draftBudgets = [];
 
         saveLocalAndScheduleGist(true);
         renderTermsForm();
@@ -1493,12 +1816,10 @@
         const date = document.getElementById('opDate').value;
         const amount = parseFloat(document.getElementById('opAmount').value);
         const comment = document.getElementById('opComment').value.trim();
-
         if (!date || isNaN(amount) || amount <= 0) {
           showToast('Проверь дату и сумму', true);
           return;
         }
-
         state.ops.push({
           id: `op-${Date.now()}`,
           date,
@@ -1507,7 +1828,6 @@
           interest: type === 'interest' ? +amount.toFixed(2) : 0,
           comment: comment || (type === 'prepay' ? 'Досрочка' : 'Оплата процентов')
         });
-
         saveLocalAndScheduleGist();
         refreshAll();
         closeSheet('paymentModal', 'paymentSheet');
@@ -1515,7 +1835,7 @@
         showToast('Платёж добавлен и пересчитан');
       });
 
-      // Подтверждение удаления одной операции
+      // Удаление операции
       document.getElementById('btnCancelDelete').addEventListener('click', () => {
         state.pendingDeleteId = null;
         document.getElementById('confirmDeleteModal').classList.add('hidden');
@@ -1543,7 +1863,7 @@
         showToast('Вся история очищена');
       });
 
-      // Диапазон и кнопки зума графика
+      // Диапазон графика
       document.querySelectorAll('.chart-range-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.chartRange = btn.getAttribute('data-range');
@@ -1556,21 +1876,47 @@
           refreshAll();
         });
       });
-      document.getElementById('btnZoomIn').addEventListener('click', () => {
-        state.chartZoom = Math.min(4, +(state.chartZoom + 0.4).toFixed(2));
-        renderChart(buildFullSchedule());
-      });
-      document.getElementById('btnZoomOut').addEventListener('click', () => {
-        state.chartZoom = Math.max(1, +(state.chartZoom - 0.4).toFixed(2));
-        renderChart(buildFullSchedule());
-      });
-      document.getElementById('btnZoomReset').addEventListener('click', () => {
-        state.chartZoom = 1;
-        document.getElementById('chartScrollWrap').scrollLeft = 0;
-        renderChart(buildFullSchedule());
+
+      // Эквалайзер-черновик
+      document.getElementById('btnToggleEqualizer').addEventListener('click', () => {
+        state.eqOpen = !state.eqOpen;
+        if (state.eqOpen && state.terms.totalMonths > 0) {
+          state.draftBudgets = planToMonthlyBudgets(state.terms.totalMonths, state.prepayPlan);
+        }
+        renderEqualizer();
       });
 
-      // План бюджета досрочек
+      document.getElementById('btnResetDraft').addEventListener('click', () => {
+        state.draftBudgets = planToMonthlyBudgets(state.terms.totalMonths, state.prepayPlan);
+        renderEqualizer();
+        showToast('Черновик сброшен к текущему плану');
+      });
+
+      document.getElementById('btnApplyDraft').addEventListener('click', () => {
+        const currentModel = buildSchedule(null);
+        const draftModel = buildSchedule(state.draftBudgets);
+        const deltaInt = draftModel.intPlanTotal - currentModel.intPlanTotal;
+        const diffM = (draftModel.closeMonth && currentModel.closeMonth)
+          ? (draftModel.closeMonth - currentModel.closeMonth)
+          : 0;
+        document.getElementById('applyDraftSummary').textContent =
+          `Разница по процентам: ${deltaInt > 0 ? '+' : ''}${fmtMoney(deltaInt)}. Изменение срока закрытия: ${diffM === 0 ? 'без изменений' : `${diffM > 0 ? '+' : ''}${diffM} мес.`}.`;
+        document.getElementById('confirmApplyDraftModal').classList.remove('hidden');
+      });
+
+      document.getElementById('btnCancelApplyDraft').addEventListener('click', () => {
+        document.getElementById('confirmApplyDraftModal').classList.add('hidden');
+      });
+
+      document.getElementById('btnConfirmApplyDraft').addEventListener('click', () => {
+        document.getElementById('confirmApplyDraftModal').classList.add('hidden');
+        state.prepayPlan = monthlyBudgetsToPlan(state.draftBudgets);
+        saveLocalAndScheduleGist();
+        refreshAll();
+        showToast('Черновик применён к плану досрочек');
+      });
+
+      // План бюджета
       document.getElementById('btnAddPlanRule').addEventListener('click', () => {
         const last = state.prepayPlan[state.prepayPlan.length - 1];
         const nextFrom = last ? last.toMonth + 1 : 1;
@@ -1582,11 +1928,12 @@
           budget: 0,
           note: ''
         });
+        state.draftBudgets = [];
         saveLocalAndScheduleGist();
         refreshAll();
       });
 
-      // Переключение Аннуитет / Дифференциал БЕЗ сброса введённых значений
+      // Условия
       document.querySelectorAll('.paytype-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           readTermsFromFormIntoState();
@@ -1614,6 +1961,7 @@
       document.getElementById('btnSaveTerms').addEventListener('click', () => {
         readTermsFromFormIntoState();
         state.terms.ratePeriods.sort((a, b) => a.fromMonth - b.fromMonth);
+        state.draftBudgets = [];
         saveLocalAndScheduleGist();
         refreshAll();
         showToast('Условия кредита сохранены');
@@ -1623,7 +1971,7 @@
       document.getElementById('historySearch').addEventListener('input', refreshAll);
       document.getElementById('historyFilter').addEventListener('change', refreshAll);
 
-      // Экспорт / Импорт JSON
+      // JSON
       document.getElementById('btnExportJson').addEventListener('click', () => {
         const blob = new Blob([JSON.stringify(buildBackupPayload(), null, 2)], { type: 'application/json;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -1646,6 +1994,7 @@
           state.ops = Array.isArray(parsed.operations) ? parsed.operations : [];
           state.prepayPlan = normalizePlan(parsed.prepayPlan);
           state.updatedAt = parsed.updatedAt || new Date().toISOString();
+          state.draftBudgets = [];
           saveLocalAndScheduleGist(true);
           renderTermsForm();
           refreshAll();
@@ -1657,7 +2006,7 @@
         }
       });
 
-      // Модалка Gist и локальный сброс
+      // Gist и локальный сброс
       document.getElementById('btnOpenCloud').addEventListener('click', () => {
         loadGistFields();
         openSheet('cloudModal', 'cloudSheet');
@@ -1686,14 +2035,13 @@
         state.ops = [];
         state.terms = createEmptyTerms();
         state.prepayPlan = [];
+        state.draftBudgets = [];
         state.updatedAt = '';
         renderTermsForm();
         refreshAll();
         closeSheet('cloudModal', 'cloudSheet');
         showToast('Локальные данные очищены');
       });
-
-      bindChartGestures();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
