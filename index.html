@@ -800,7 +800,9 @@
 
     function computeYCap(budgets, fallbackValues = []) {
       const med = calcMedian(budgets);
-      if (med > 0) return Math.ceil((med * 1.25) / 100) * 100;
+      const maxBudget = budgets.length > 0 ? Math.max(0, ...budgets) : 0;
+      const baseCap = Math.max(med, maxBudget);
+      if (baseCap > 0) return Math.ceil((baseCap * 1.25) / 100) * 100;
       const fbMax = Math.max(1000, ...fallbackValues);
       return Math.ceil((fbMax * 1.25) / 100) * 100;
     }
@@ -1165,7 +1167,13 @@
           const prepay = Number(op.prepay) || 0;
           const interest = Number(op.interest) || 0;
           if (prepay <= 0 && interest <= 0) continue;
-          const m = getMonthIndexFromDate(op.date, state.terms.startDate);
+          let m = getMonthIndexFromDate(op.date, state.terms.startDate);
+          if (interest > 0 && op.date) {
+            const day = parseInt(op.date.split('-')[2], 10) || 1;
+            if (day <= 10) {
+              m = Math.max(1, m - 1);
+            }
+          }
           actualTotalByMonth[m] = (actualTotalByMonth[m] || 0) + prepay + interest;
           actualPrepayByMonth[m] = (actualPrepayByMonth[m] || 0) + prepay;
           actualInterestByMonth[m] = (actualInterestByMonth[m] || 0) + interest;
@@ -1504,7 +1512,7 @@
         }
         return v;
       });
-      const remClamped = remRaw.map(v => Math.min(v, yCap));
+      const remClamped = remRaw;
 
       document.getElementById('chartCapNote').textContent = `Потолок: ${formatShortK(yCap)}`;
       document.getElementById('chartTitle').textContent = total > 0
@@ -1720,10 +1728,23 @@
         visibleCount = draftModel.closeMonth ? Math.min(totalMonths, draftModel.closeMonth + 1) : totalMonths;
       }
 
-      const yCap = computeYCap(
+      document.querySelectorAll('.eq-range-btn').forEach((b) => {
+        const active = b.getAttribute('data-eq-range') === state.eqRange;
+        b.className = active
+          ? 'eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-purple-600 text-white transition'
+          : 'eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition';
+      });
+
+      const baseCap = computeYCap(
         state.draftBudgets.slice(0, visibleCount),
         draftModel.mandatorySeries.slice(0, visibleCount)
       );
+      const maxDraftVal = Math.max(
+        ...state.draftBudgets.slice(0, visibleCount),
+        ...draftModel.mandatorySeries.slice(0, visibleCount),
+        ...(draftModel.actualSeries || []).filter(v => v !== null && v !== undefined)
+      );
+      const yCap = Math.max(baseCap, maxDraftVal * 1.15);
       document.getElementById('eqCapNote').textContent = `Потолок: ${formatShortK(yCap)} · ${visibleCount} мес.`;
 
       const track = document.getElementById('eqTrack');
@@ -1837,7 +1858,9 @@
             document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: 0,00 (без досрочки)`;
           } else {
             const stepped = Math.round(rawNext / 100) * 100;
-            const nextBudget = Math.min(Math.round((yCap * 1.2) / 100) * 100, stepped);
+            const maxCur = Math.max(30000, ...(state.draftBudgets || []), 10000);
+            const maxLimit = maxCur * 3;
+            const nextBudget = Math.min(maxLimit, Math.max(0, stepped));
             state.draftBudgets[idx] = nextBudget;
             document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(nextBudget)}`;
           }
@@ -2114,19 +2137,20 @@
       document.getElementById('kpiPaidInterest').textContent = fmtMoney(model.totalPaidInterest);
 
       const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const actualModel = buildSchedule(new Array(totalMonths).fill(0));
       const currentMonthIdx = model.currentMonthIdx || 1;
-      const plannedCurrInterest = model.interestByMonth[currentMonthIdx] || 0;
+      const plannedCurrInterest = actualModel.interestByMonth[currentMonthIdx] || 0;
       const actualCurrInterest = model.actualInterestByMonth[currentMonthIdx] || 0;
       const isCurrentPaid = actualCurrInterest >= plannedCurrInterest - 1;
       const canSwitch = isCurrentPaid && currentMonthIdx < totalMonths;
 
       const displayMonthIdx = canSwitch ? currentMonthIdx + 1 : currentMonthIdx;
       const displayInterest = canSwitch
-        ? (model.interestByMonth[displayMonthIdx] || 0)
+        ? (actualModel.interestByMonth[displayMonthIdx] || 0)
         : Math.max(0, plannedCurrInterest - actualCurrInterest);
       const displayMandatory = canSwitch
-        ? (model.mandatoryPayByMonth[displayMonthIdx] || 0)
-        : (model.mandatoryPayByMonth[currentMonthIdx] || model.nextMandatory);
+        ? (actualModel.mandatoryPayByMonth[displayMonthIdx] || 0)
+        : (actualModel.mandatoryPayByMonth[currentMonthIdx] || actualModel.nextMandatory);
       const displayPeriod = getRatePeriodForMonth(displayMonthIdx);
 
       document.getElementById('nextDueDate').textContent = state.terms.totalMonths > 0
