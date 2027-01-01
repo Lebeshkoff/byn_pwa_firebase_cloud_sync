@@ -116,10 +116,7 @@
     .eq-svg-layer {
       position: absolute;
       left: 8px;
-      right: 8px;
       top: 20px;
-      bottom: 26px;
-      width: calc(100% - 16px);
       height: calc(100% - 46px);
       pointer-events: none;
       z-index: 3;
@@ -422,6 +419,21 @@
             <p class="text-[11px] text-slate-400 mt-0.5">Бюджет − (проценты + обязательный ОД)</p>
           </div>
           <p id="planNextMonthVal" class="text-lg font-extrabold text-blue-300 tabular-nums shrink-0">0,00 BYN</p>
+        </div>
+      </section>
+
+      <!-- НОВЫЙ БЛОК: Моё влияние на периоды кредита -->
+      <section class="glass-card rounded-3xl p-5 space-y-3">
+        <div>
+          <h2 class="text-base font-bold">Моё влияние на периоды кредита</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Если прямо сейчас остановиться и дальше платить только обязательный график (без будущих досрочек)</p>
+        </div>
+
+        <div id="periodImpactList" class="space-y-2.5"></div>
+
+        <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2 text-sm">
+          <span class="text-slate-400">Всего сэкономлено процентов (по факту)</span>
+          <span id="impactTotalSavedInt" class="font-bold tabular-nums text-emerald-400 shrink-0">—</span>
         </div>
       </section>
 
@@ -993,7 +1005,7 @@
      * Расчёт графика:
      * - Столбики (mandatorySeries + extraPlanSeries) ВСЕГДА показывают ЧИСТЫЙ ЗАДАННЫЙ ПЛАН бюджета,
      *   без подмены на фактические крупные платежи в прошлых месяцах.
-     * - Линия Факт (actualSeries) показывает реальные платежи и обрывается (null) после последнего месяца с фактом.
+     * - Линия Факт (actualSeries) показывает реальные платежи; если в месяце сумма === 0, ставит null.
      */
     function buildSchedule(overrideBudgets = null) {
       const sortedOps = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
@@ -1098,15 +1110,15 @@
         }
 
         const totalPlanMonth = mandatoryPay + plannedExtra;
-        const hasActualInMonth = Object.prototype.hasOwnProperty.call(actualTotalByMonth, m);
-        const actualVal = hasActualInMonth ? actualTotalByMonth[m] : null;
-        const remToPlan = actualVal !== null ? Math.max(0, totalPlanMonth - actualVal) : totalPlanMonth;
+        const rawActual = actualTotalByMonth[m] || 0;
+        const hasPositiveActual = rawActual > 0;
+        const remToPlan = hasPositiveActual ? Math.max(0, totalPlanMonth - rawActual) : totalPlanMonth;
 
         mandatorySeries.push(+mandatoryPay.toFixed(2));
         extraPlanSeries.push(+plannedExtra.toFixed(2));
         interestSeries.push(+iPlan.toFixed(2));
-        // Зелёная линия «Факт» рисуется только до последнего месяца с реальным платежом (дальше null)
-        actualSeries.push(m <= lastActualMonth && actualVal !== null ? +actualVal.toFixed(2) : null);
+        // Если в текущем или будущем месяце платежей ещё нет (сумма === 0), ставим null
+        actualSeries.push(m <= lastActualMonth && hasPositiveActual ? +rawActual.toFixed(2) : null);
         remainingToPlanSeries.push(+remToPlan.toFixed(2));
         budgetSeries.push(targetBudget > 0 ? targetBudget : totalPlanMonth);
       }
@@ -1153,15 +1165,153 @@
         intBaseTotal,
         intPlanTotal,
         savedInterest: Math.max(0, intBaseTotal - intPlanTotal),
-        closeMonth
+        closeMonth,
+        actualPrepayByMonth
       };
     }
 
     /**
+     * Расчёт для блока «Моё влияние на периоды кредита» (строго БЕЗ будущих плановых досрочек):
+     * - Сценарий А: фактические досрочки из «Истории» учтены, дальше только обязательный платёж
+     * - Сценарий Б: изначальный график с 1-го дня без единой досрочки
+     */
+    function buildPeriodImpactAnalysis(model) {
+      const initialPrincipal = Math.max(0, Number(state.terms.initialPrincipal) || 0);
+      const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const periods = [...(state.terms.ratePeriods || [])].sort((a, b) => a.fromMonth - b.fromMonth);
+
+      if (initialPrincipal <= 0 || totalMonths <= 0 || periods.length === 0) {
+        return { rows: [], totalSavedInterest: 0 };
+      }
+
+      const actualPrepayByMonth = model.actualPrepayByMonth || {};
+      const baseMandByMonth = {};
+      const factOnlyMandByMonth = {};
+      const factOnlyClosedAtMonth = {};
+
+      let balBase = initialPrincipal;
+      let balFactOnly = initialPrincipal;
+      let intBaseTotal = 0;
+      let intFactOnlyTotal = 0;
+
+      for (let m = 1; m <= totalMonths; m++) {
+        const period = getRatePeriodForMonth(m);
+        const rate = (Number(period.rate) || 0) / 100;
+        const remN = Math.max(1, totalMonths - m + 1);
+
+        // Сценарий Б: без досрочек вообще
+        let mandBase = 0;
+        if (balBase > 0.01) {
+          const iBase = balBase * rate * (30 / 360);
+          intBaseTotal += iBase;
+          if (!period.payPrincipal) {
+            mandBase = iBase;
+          } else if (state.terms.paymentType === 'diff') {
+            mandBase = Math.min(balBase, balBase / remN) + iBase;
+            balBase = Math.max(0, balBase - Math.min(balBase, balBase / remN));
+          } else {
+            const ann = pmt(rate / 12, remN, balBase);
+            mandBase = Math.min(balBase + iBase, ann);
+            balBase = Math.max(0, balBase - Math.max(0, mandBase - iBase));
+          }
+        }
+        baseMandByMonth[m] = mandBase;
+
+        // Сценарий А: только уже внесённые фактические досрочки (без будущих плановых)
+        let mandFact = 0;
+        if (balFactOnly <= 0.01) {
+          factOnlyClosedAtMonth[m] = true;
+        } else {
+          factOnlyClosedAtMonth[m] = false;
+          const iFact = balFactOnly * rate * (30 / 360);
+          intFactOnlyTotal += iFact;
+          let princFact = 0;
+          if (!period.payPrincipal) {
+            mandFact = iFact;
+          } else if (state.terms.paymentType === 'diff') {
+            princFact = Math.min(balFactOnly, balFactOnly / remN);
+            mandFact = princFact + iFact;
+          } else {
+            const ann = pmt(rate / 12, remN, balFactOnly);
+            mandFact = Math.min(balFactOnly + iFact, ann);
+            princFact = Math.min(balFactOnly, Math.max(0, mandFact - iFact));
+          }
+          balFactOnly = Math.max(0, balFactOnly - princFact);
+          const actPrepay = actualPrepayByMonth[m] || 0;
+          if (actPrepay > 0 && balFactOnly > 0) {
+            balFactOnly = Math.max(0, balFactOnly - Math.min(balFactOnly, actPrepay));
+          }
+        }
+        factOnlyMandByMonth[m] = mandFact;
+      }
+
+      const rows = periods.map((p, idx) => {
+        const startM = Math.max(1, Math.min(totalMonths, parseInt(p.fromMonth, 10) || 1));
+        const currPay = factOnlyMandByMonth[startM] || 0;
+        const basePay = baseMandByMonth[startM] || 0;
+        const closedEarly = !!factOnlyClosedAtMonth[startM];
+        const diff = currPay - basePay; // отрицательное = экономия
+        return {
+          title: p.label || `Период ${idx + 1}`,
+          fromMonth: startM,
+          rate: Number(p.rate) || 0,
+          currPay,
+          basePay,
+          diff,
+          closedEarly
+        };
+      });
+
+      return {
+        rows,
+        totalSavedInterest: Math.max(0, intBaseTotal - intFactOnlyTotal)
+      };
+    }
+
+    function renderPeriodImpact(model) {
+      const list = document.getElementById('periodImpactList');
+      const totalEl = document.getElementById('impactTotalSavedInt');
+      if (!list || !totalEl) return;
+
+      const analysis = buildPeriodImpactAnalysis(model);
+      if (analysis.rows.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Заполните сумму, срок и процентные периоды во вкладке «Условия».</p>';
+        totalEl.textContent = '—';
+        return;
+      }
+
+      list.innerHTML = analysis.rows.map((r) => {
+        const savedMonthly = Math.max(0, r.basePay - r.currPay);
+        const savedText = savedMonthly > 0.009
+          ? `-${fmtMoney(savedMonthly)}/мес`
+          : `0,00 ${state.terms.currency || 'BYN'}/мес`;
+        return `
+          <div class="rounded-2xl bg-slate-900/85 border border-slate-800 px-3.5 py-3 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(r.title)}</p>
+              <p class="text-[11px] text-slate-400 mt-0.5 tabular-nums">с ${r.fromMonth}-го мес. · ${r.rate.toFixed(2)}%</p>
+            </div>
+            <div class="text-right shrink-0">
+              ${r.closedEarly
+                ? `<span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Закрыт досрочно</span>`
+                : `<p class="text-sm font-extrabold tabular-nums text-white">${fmtMoney(r.currPay)}/мес</p>`
+              }
+              <p class="text-[11px] font-semibold tabular-nums mt-0.5 ${savedMonthly > 0.009 ? 'text-emerald-400' : 'text-slate-400'}">
+                ${savedText}
+              </p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      totalEl.textContent = fmtMoney(analysis.totalSavedInterest);
+    }
+
+    /**
      * Основной график на «Главной»:
-     * - stacked: true ТОЛЬКО для оси `y` (синий + фиолетовый столбики)
-     * - stacked: false для оси `yLines` (зелёная, красная, жёлтая линии независимо от нуля)
-     * - потолок оси Y = Медиана_целевого_бюджета * 1.25
+     * - При выборе «Весь» ось X обрезается по месяцу закрытия кредита (+ 1 мес. запаса)
+     * - Бейджи пиков оформлены капсулами с paddingTop и защитой от наложения
+     * - Линия Факт не падает в 0 на незакрытом месяце (null)
      */
     function renderMainChart(model) {
       const total = model.labels.length;
@@ -1169,6 +1319,9 @@
       if (state.chartRange === '12') count = Math.min(12, total);
       else if (state.chartRange === '24') count = Math.min(24, total);
       else if (state.chartRange === '60') count = Math.min(60, total);
+      else if (state.chartRange === 'all') {
+        count = model.closeMonth ? Math.min(total, model.closeMonth + 1) : total;
+      }
 
       const labels = model.labels.slice(0, count);
       const mand = model.mandatorySeries.slice(0, count);
@@ -1192,22 +1345,55 @@
       const remClamped = remRaw.map(v => Math.min(v, yCap));
 
       document.getElementById('chartCapNote').textContent = `Потолок: ${formatShortK(yCap)}`;
+      document.getElementById('chartTitle').textContent = total > 0
+        ? `Платежи и проценты (${count} мес.)`
+        : 'Платежи и проценты';
 
       const capBadgePlugin = {
         id: 'capBadgePlugin',
         afterDatasetsDraw(chart) {
-          const { ctx } = chart;
+          const { ctx, chartArea } = chart;
           const meta = chart.getDatasetMeta(2); // dataset index 2 = Факт
           if (!meta || !meta.data) return;
           ctx.save();
-          ctx.font = '700 10px Inter, sans-serif';
+          ctx.font = '700 9.5px Inter, sans-serif';
           ctx.textAlign = 'center';
-          ctx.textBaseline = 'bottom';
+          ctx.textBaseline = 'middle';
+
+          const placed = [];
           Object.entries(overflowLabels).forEach(([idxStr, text]) => {
             const pt = meta.data[Number(idxStr)];
             if (!pt) return;
-            ctx.fillStyle = '#fb7185';
-            ctx.fillText(text, pt.x, pt.y - 3);
+            const padX = 5;
+            const pillH = 15;
+            const w = ctx.measureText(text).width + padX * 2;
+            const minX = (chartArea ? chartArea.left : 0) + w / 2 + 2;
+            const maxX = (chartArea ? chartArea.right : chart.width) - w / 2 - 2;
+            const cx = Math.max(minX, Math.min(maxX, pt.x));
+            let cy = Math.max(10, pt.y - 12);
+
+            // Избегаем наложения соседних капсул
+            for (const prev of placed) {
+              if (Math.abs(cx - prev.cx) < (w + prev.w) / 2 + 3 && Math.abs(cy - prev.cy) < pillH + 2) {
+                cy = Math.max(8, prev.cy - pillH - 2);
+              }
+            }
+            placed.push({ cx, cy, w });
+
+            const rx = cx - w / 2;
+            const ry = cy - pillH / 2;
+            const r = 5;
+
+            ctx.beginPath();
+            ctx.roundRect(rx, ry, w, pillH, r);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+            ctx.fill();
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+            ctx.stroke();
+
+            ctx.fillStyle = '#fda4af';
+            ctx.fillText(text, cx, cy + 0.5);
           });
           ctx.restore();
         }
@@ -1286,6 +1472,11 @@
           responsive: true,
           maintainAspectRatio: false,
           animation: false,
+          layout: {
+            padding: {
+              top: 26
+            }
+          },
           interaction: { mode: 'index', intersect: false },
           plugins: {
             legend: { display: false },
@@ -1339,7 +1530,7 @@
       });
     }
 
-    /** Интерактивный эквалайзер (черновик) на весь срок кредита с 3 линиями от 0 и нулевой досрочкой */
+    /** Интерактивный эквалайзер (черновик) с корректным переключением 12м / 24м / Весь */
     function renderEqualizer() {
       const panel = document.getElementById('equalizerPanel');
       const chevron = document.getElementById('eqToggleChevron');
@@ -1363,12 +1554,15 @@
       let visibleCount = totalMonths;
       if (state.eqRange === '12') visibleCount = Math.min(12, totalMonths);
       else if (state.eqRange === '24') visibleCount = Math.min(24, totalMonths);
+      else if (state.eqRange === 'all') {
+        visibleCount = draftModel.closeMonth ? Math.min(totalMonths, draftModel.closeMonth + 1) : totalMonths;
+      }
 
       const yCap = computeYCap(
         state.draftBudgets.slice(0, visibleCount),
         draftModel.mandatorySeries.slice(0, visibleCount)
       );
-      document.getElementById('eqCapNote').textContent = `Потолок: ${formatShortK(yCap)}`;
+      document.getElementById('eqCapNote').textContent = `Потолок: ${formatShortK(yCap)} · ${visibleCount} мес.`;
 
       const track = document.getElementById('eqTrack');
       track.innerHTML = '';
@@ -1376,6 +1570,7 @@
       const colWidth = 46;
       const innerHeight = 184;
       const svgWidth = Math.max(visibleCount * colWidth, 1);
+      track.style.width = `${svgWidth + 16}px`;
 
       const toY = (val) => {
         const clamped = Math.max(0, Math.min(yCap, val));
@@ -1399,6 +1594,7 @@
 
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('class', 'eq-svg-layer');
+      svg.style.width = `${svgWidth}px`;
       svg.setAttribute('viewBox', `0 0 ${svgWidth} ${innerHeight}`);
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.innerHTML = `
@@ -1770,9 +1966,6 @@
         ? `${model.closeMonth}-й мес.`
         : (state.terms.totalMonths > 0 ? `> ${state.terms.totalMonths} мес.` : '—');
       document.getElementById('planPayoffBadge').textContent = `Закрытие: ${closeLabel}`;
-      document.getElementById('chartTitle').textContent = state.terms.totalMonths > 0
-        ? `Платежи и проценты (${state.chartRange === 'all' ? state.terms.totalMonths : Math.min(Number(state.chartRange), state.terms.totalMonths)} мес.)`
-        : 'Платежи и проценты';
 
       document.getElementById('cmpNoPrepayInt').textContent = state.terms.totalMonths > 0 ? fmtMoney(model.intBaseTotal) : '—';
       document.getElementById('cmpPlanInt').textContent = state.terms.totalMonths > 0 ? fmtMoney(model.intPlanTotal) : '—';
@@ -1780,6 +1973,7 @@
       document.getElementById('cmpCloseMonth').textContent = closeLabel;
 
       renderPrepayPlan(model);
+      renderPeriodImpact(model);
       renderEqualizer();
       renderMainChart(model);
       renderHistory(model.sortedOps);
