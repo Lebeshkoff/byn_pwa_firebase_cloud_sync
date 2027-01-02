@@ -998,7 +998,7 @@
       gistTimer: null,
       eqOpen: false,
       draftBudgets: [],
-      eqMode: 'periods',
+      eqMode: 'months',
       eqPeriods: [],
       activeDragMonth: null,
       eqRafPending: false
@@ -2027,6 +2027,28 @@
       });
     }
 
+    function draftBudgetsToEqPeriods(draftBudgets, currentMonthIdx, totalMonths) {
+      if (!totalMonths || totalMonths <= 0) return [];
+      const startM = Math.min(totalMonths, Math.max(1, currentMonthIdx || 1));
+      const periods = [];
+      let m = startM;
+      while (m <= totalMonths) {
+        const amt = Math.max(0, Number(draftBudgets[m - 1]) || 0);
+        let endM = m;
+        while (endM + 1 <= totalMonths && Math.max(0, Number(draftBudgets[endM]) || 0) === amt) {
+          endM++;
+        }
+        periods.push({
+          id: `p-${Date.now()}-${periods.length}`,
+          from: m,
+          to: endM,
+          amount: amt
+        });
+        m = endM + 1;
+      }
+      return periods;
+    }
+
     function syncPeriodsToDraft(totalMonths, currentMonthIdx) {
       state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
       if (!state.eqPeriods || state.eqPeriods.length === 0) return;
@@ -2044,19 +2066,9 @@
 
     function renderEqualizerPeriodsCard(monthListEl, currentMonthIdx, totalMonths) {
       if (!state.eqPeriods || state.eqPeriods.length === 0) {
-        const fromM = Math.max(1, currentMonthIdx);
-        const toM = Math.min(totalMonths, fromM + 11);
-        const defaultAmt = state.draftBudgets[fromM - 1] || 0;
-        state.eqPeriods = [{ id: `p-${Date.now()}`, from: fromM, to: toM, amount: defaultAmt }];
+        state.eqPeriods = draftBudgetsToEqPeriods(state.draftBudgets, currentMonthIdx, totalMonths);
       }
-      state.eqPeriods.forEach(p => {
-        const f = Math.max(1, Number(p.from) || 1);
-        const t = Math.min(totalMonths, Math.max(f, Number(p.to) || f));
-        const amt = Math.max(0, Number(p.amount) || 0);
-        for (let m = f; m <= t; m++) {
-          if (m >= currentMonthIdx) state.draftBudgets[m - 1] = amt;
-        }
-      });
+      syncPeriodsToDraft(totalMonths, currentMonthIdx);
       monthListEl.innerHTML = '';
       const container = document.createElement('div');
       container.className = 'space-y-3';
@@ -2115,6 +2127,7 @@
         if (f > t) t = f;
         state.eqPeriods[idx].from = f;
         state.eqPeriods[idx].to = t;
+        syncPeriodsToDraft(totalMonths, currentMonthIdx);
         renderEqualizer();
       });
     });
@@ -2126,6 +2139,7 @@
         if (t < f) f = t;
         state.eqPeriods[idx].from = f;
         state.eqPeriods[idx].to = t;
+        syncPeriodsToDraft(totalMonths, currentMonthIdx);
         renderEqualizer();
       });
     });
@@ -2133,17 +2147,14 @@
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del-period');
         state.eqPeriods = state.eqPeriods.filter(p => p.id !== id);
+        syncPeriodsToDraft(totalMonths, currentMonthIdx);
         renderEqualizer();
       });
     });
     const applyPeriodValueOptimized = (idx, val) => {
       const clamped = Math.min(30000, Math.max(0, val));
       state.eqPeriods[idx].amount = clamped;
-      const f = state.eqPeriods[idx].from;
-      const t = state.eqPeriods[idx].to;
-      for (let m = Math.max(1, currentMonthIdx); m <= totalMonths; m++) {
-        if (m >= f && m <= t) state.draftBudgets[m - 1] = clamped;
-      }
+      syncPeriodsToDraft(totalMonths, currentMonthIdx);
       const valEl = document.getElementById(`eqPeriodAmtVal-${idx}`);
       if (valEl) valEl.textContent = `${fmtMoney(clamped)}/мес`;
       if (!state.eqPeriodRafPending) {
@@ -2167,6 +2178,7 @@
         const currentVal = state.eqPeriods[idx].amount || 0;
         const newVal = Math.min(30000, Math.max(0, currentVal + delta));
         state.eqPeriods[idx].amount = newVal;
+        syncPeriodsToDraft(totalMonths, currentMonthIdx);
         const slider = container.querySelector(`[data-period-slider="${idx}"]`);
         if (slider) slider.value = newVal;
         const valEl = document.getElementById(`eqPeriodAmtVal-${idx}`);
@@ -2182,6 +2194,7 @@
         const nextTo = Math.min(totalMonths, Math.max(nextFrom, totalMonths));
         const defaultAmt = lastPeriod ? lastPeriod.amount : (state.draftBudgets[nextFrom - 1] || 0);
         state.eqPeriods.push({ id: `p-${Date.now()}`, from: nextFrom, to: nextTo, amount: defaultAmt });
+        syncPeriodsToDraft(totalMonths, currentMonthIdx);
         renderEqualizer();
       });
     }
@@ -2207,25 +2220,9 @@
       if (state.draftBudgets.length !== totalMonths) {
         state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
       }
-      // Принудительно фиксируем прошедшие месяцы (m < currentMonthIdx) по фактической досрочке из Истории
-      state.draftBudgets = getDraftBudgetsWithLockedPast(totalMonths);
 
       const currentModel = buildSchedule(null);
-      
-      // При расчёте сравнения «Черновик vs Текущий план» убедись, что плановый бюджет из черновика применяется строго начиная с текущего месяца (m >= currentMonthIdx), а прошедшие месяцы считаются исключительно по фактическим операциям из «Истории».
-      // Для расчёта draftModel передадим измененный массив бюджетов, где для m < currentMonthIdx бюджет равен фактическому платежу/досрочке или текущему плану (или фактическому расписанию), либо создадим гибридный массив бюджетов для сравнения.
-      const hybridDraftBudgets = [...state.draftBudgets];
-      const actualModel = buildSchedule(new Array(totalMonths).fill(0));
-      for (let m = 1; m <= totalMonths; m++) {
-        if (m < currentMonthIdx) {
-          // Для прошедших месяцев в сравнении черновика используем фактический бюджет из истории (или обязательный если нет досрочки)
-          const actTotal = (actualModel.actualSeries[m - 1] !== null && actualModel.actualSeries[m - 1] !== undefined)
-            ? actualModel.actualSeries[m - 1]
-            : (actualModel.mandatorySeries[m - 1] || 0);
-          hybridDraftBudgets[m - 1] = actTotal;
-        }
-      }
-      const draftModel = buildSchedule(hybridDraftBudgets);
+      const draftModel = buildSchedule(state.draftBudgets);
 
       let visibleCount = totalMonths;
       if (state.eqRange === '12') visibleCount = Math.min(12, totalMonths);
@@ -2629,6 +2626,7 @@
           else if (field === 'budget') rule.budget = Math.max(0, Number(el.value) || 0);
           else rule[field] = Math.max(1, parseInt(el.value, 10) || 1);
           state.draftBudgets = [];
+          state.eqPeriods = [];
           saveLocalAndScheduleGist();
           refreshAll();
         });
@@ -2639,6 +2637,7 @@
           const id = btn.getAttribute('data-pp-del');
           state.prepayPlan = state.prepayPlan.filter(r => r.id !== id);
           state.draftBudgets = [];
+          state.eqPeriods = [];
           saveLocalAndScheduleGist();
           refreshAll();
           showToast('Правило бюджета удалено');
@@ -3025,6 +3024,7 @@
         state.prepayPlan = remotePlan;
         state.updatedAt = parsed.updatedAt || new Date().toISOString();
         state.draftBudgets = [];
+          state.eqPeriods = [];
         if (remoteScenarios.length > 0) {
           localStorage.setItem(STORAGE_KEYS.scenarios, JSON.stringify(remoteScenarios.slice(0, 12)));
         }
@@ -3151,7 +3151,17 @@
 
       document.querySelectorAll('.eq-mode-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-          state.eqMode = btn.getAttribute('data-eq-mode');
+          const nextMode = btn.getAttribute('data-eq-mode');
+          state.eqMode = nextMode;
+          const totalMonths = Math.max(0, state.terms.totalMonths || 0);
+          if (totalMonths > 0) {
+            if (state.draftBudgets.length !== totalMonths) {
+              state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+            }
+            if (nextMode === 'periods') {
+              state.eqPeriods = draftBudgetsToEqPeriods(state.draftBudgets, getCurrentMonthIdx(), totalMonths);
+            }
+          }
           renderEqualizer();
         });
       });
@@ -3159,20 +3169,9 @@
       document.getElementById('btnToggleEqualizer').addEventListener('click', () => {
         state.eqOpen = !state.eqOpen;
         if (state.eqOpen && state.terms.totalMonths > 0) {
-          state.draftBudgets = planToMonthlyBudgets(state.terms.totalMonths, state.prepayPlan);
-          if (!state.eqPeriods || state.eqPeriods.length === 0) {
-            const currentMonthIdx = getCurrentMonthIdx();
-            const totalMonths = Math.max(0, state.terms.totalMonths || 0);
-            const fromM = Math.max(1, currentMonthIdx);
-            const toM = Math.min(totalMonths, fromM + 11);
-            const defaultAmt = state.draftBudgets[fromM - 1] || 0;
-            state.eqPeriods = [{
-              id: `p-${Date.now()}`,
-              from: fromM,
-              to: toM,
-              amount: defaultAmt
-            }];
-          }
+          const totalMonths = Math.max(0, state.terms.totalMonths || 0);
+          state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+          state.eqPeriods = draftBudgetsToEqPeriods(state.draftBudgets, getCurrentMonthIdx(), totalMonths);
         }
         renderEqualizer();
         if (state.eqOpen) {
@@ -3184,7 +3183,9 @@
       });
 
       document.getElementById('btnResetDraft').addEventListener('click', () => {
-        state.draftBudgets = planToMonthlyBudgets(state.terms.totalMonths, state.prepayPlan);
+        const totalMonths = Math.max(0, state.terms.totalMonths || 0);
+        state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+        state.eqPeriods = draftBudgetsToEqPeriods(state.draftBudgets, getCurrentMonthIdx(), totalMonths);
         renderEqualizer();
         showToast('Черновик сброшен к текущему плану');
       });
@@ -3225,6 +3226,7 @@
           note: ''
         });
         state.draftBudgets = [];
+          state.eqPeriods = [];
         saveLocalAndScheduleGist();
         refreshAll();
       });
@@ -3257,6 +3259,7 @@
         readTermsFromFormIntoState();
         state.terms.ratePeriods.sort((a, b) => a.fromMonth - b.fromMonth);
         state.draftBudgets = [];
+          state.eqPeriods = [];
         saveLocalAndScheduleGist();
         refreshAll();
         showToast('Условия кредита сохранены');
@@ -3315,6 +3318,7 @@
           state.prepayPlan = normalizePlan(parsed.prepayPlan);
           state.updatedAt = parsed.updatedAt || new Date().toISOString();
           state.draftBudgets = [];
+          state.eqPeriods = [];
           saveLocalAndScheduleGist(true);
           renderTermsForm();
           refreshAll();
@@ -3367,6 +3371,7 @@
         state.terms = createEmptyTerms();
         state.prepayPlan = [];
         state.draftBudgets = [];
+          state.eqPeriods = [];
         state.updatedAt = '';
         renderTermsForm();
         refreshAll();
@@ -3416,6 +3421,7 @@
           if (!sc) return;
           state.prepayPlan = normalizePlan(sc.plan);
           state.draftBudgets = [];
+          state.eqPeriods = [];
           saveLocalAndScheduleGist();
           refreshAll();
           showToast(`Загружен сценарий «${sc.name}»`);
