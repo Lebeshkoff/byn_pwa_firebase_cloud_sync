@@ -1376,29 +1376,1453 @@
     function getCurrentMonthIdx() {
       const nowStr = new Date().toISOString().slice(0, 10);
       const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const rawIdx = state.terms.startDate && typeof getMonthIndexFromDate === 'function'
+        ? getMonthIndexFromDate(nowStr, state.terms.startDate)
+        : 1;
+      return totalMonths > 0 ? Math.min(totalMonths, Math.max(1, rawIdx)) : 1;
+    }
+
+    /** Построение бюджетов черновика с принудительной фиксацией прошедших месяцев (m < currentMonthIdx) строго по Истории/факту или 0 досрочки */
+    function getDraftBudgetsWithLockedPast(totalMonths) {
+      const currentMonthIdx = getCurrentMonthIdx();
+      const planBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+      const draft = state.draftBudgets && state.draftBudgets.length === totalMonths
+        ? [...state.draftBudgets]
+        : planBudgets;
+
+      // Для прошедших месяцев (m < currentMonthIdx), если есть фактические досрочные операции, подставляем факт или фиксируем план
+      for (let m = 1; m <= totalMonths; m++) {
+        if (m < currentMonthIdx) {
+          // Прошедшие месяцы считаются исключительно по фактическим операциям из Истории (или 0 досрочки если факта не было)
+          // В эквалайзере для прошлого месяца досрочка должна соответствовать фактически внесённой досрочке из Истории за этот месяц
+          // Найдём фактическую досрочку за месяц m
+          const actualPrepay = getActualPrepayForMonth(m);
+          // Но обязательный платеж + фактический
+          const period = getRatePeriodForMonth(m);
+          // Для эквалайзера черновика фиксируем прошедшие месяцы на их фактический бюджет (обязательный + факт досрочки) или 0 если драфт
+          draft[m - 1] = actualPrepay > 0 ? actualPrepay : 0;
+        }
+      }
+      return draft;
+    }
+
+    function getActualPrepayForMonth(monthIdx) {
+      if (!state.terms.startDate) return 0;
+      const sortedOps = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
+      let total = 0;
+      for (const op of sortedOps) {
+        const prepay = Number(op.prepay) || 0;
+        if (prepay <= 0) continue;
+        const m = getMonthIndexFromDate(op.date, state.terms.startDate);
+        if (m === monthIdx) total += prepay;
+      }
+      return total;
+    }
+
+    /** Обратный парсинг массива бюджетов в последовательные периоды (включая 0 BYN = без досрочки) */
+    function monthlyBudgetsToPlan(budgets) {
+      const rules = [];
+      let i = 0;
+      while (i < budgets.length) {
+        const b = Math.max(0, Number(budgets[i]) || 0);
+        let j = i;
+        while (j + 1 < budgets.length && (Number(budgets[j + 1]) || 0) === b) j++;
+        rules.push({
+          id: `pp-${Date.now()}-${rules.length + 1}`,
+          fromMonth: i + 1,
+          toMonth: j + 1,
+          budget: b,
+          note: b === 0 ? 'Без досрочки' : ''
+        });
+        i = j + 1;
+      }
+      return rules;
+    }
+
+    /**
+     * Расчёт графика:
+     * - Столбики (mandatorySeries + extraPlanSeries) ВСЕГДА показывают ЧИСТЫЙ ЗАДАННЫЙ ПЛАН бюджета,
+     *   без подмены на фактические крупные платежи в прошлых месяцах.
+     * - Линия Факт (actualSeries) показывает реальные платежи; если в месяце сумма === 0, ставит null.
+     */
+    function buildSchedule(overrideBudgets = null) {
+      const sortedOps = [...state.ops].sort((a, b) => a.date.localeCompare(b.date));
+      const totalPrepaid = sortedOps.reduce((s, o) => s + (Number(o.prepay) || 0), 0);
+      const totalPaidInterest = sortedOps.reduce((s, o) => s + (Number(o.interest) || 0), 0);
+      const initialPrincipal = Math.max(0, Number(state.terms.initialPrincipal) || 0);
+      const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const currentPrincipal = Math.max(0, initialPrincipal - totalPrepaid);
+      const progressPct = initialPrincipal > 0 ? Math.min(100, (totalPrepaid / initialPrincipal) * 100) : 0;
+
+      // Preliminary pass to get planned interest per month (plannedInterestByMonth)
+      const plannedInterestByMonth = {};
+      if (state.terms.startDate && totalMonths > 0) {
+        let tempBal = initialPrincipal;
+        for (let m = 1; m <= totalMonths; m++) {
+          const period = getRatePeriodForMonth(m);
+          const rate = (Number(period.rate) || 0) / 100;
+          const remN = Math.max(1, totalMonths - m + 1);
+          if (tempBal > 0) {
+            const iVal = calculateMonthInterest(tempBal, m, state.terms.startDate);
+            plannedInterestByMonth[m] = iVal;
+            if (period.payPrincipal) {
+              const payBase = state.terms.paymentType === 'diff'
+                ? (tempBal / remN) + iVal
+                : pmt(rate / 12, remN, tempBal);
+              const princBase = Math.min(tempBal, Math.max(0, payBase - iVal));
+              tempBal = Math.max(0, tempBal - princBase);
+            }
+          } else {
+            plannedInterestByMonth[m] = 0;
+          }
+        }
+      }
+
+      const actualTotalByMonth = {};
+      const actualPrepayByMonth = {};
+      const actualInterestByMonth = {};
+      let lastActualMonth = 0;
+      if (state.terms.startDate) {
+        for (const op of sortedOps) {
+          const prepay = Number(op.prepay) || 0;
+          const interest = Number(op.interest) || 0;
+          if (prepay <= 0 && interest <= 0) continue;
+          
+          let mPrepay = getMonthIndexFromDate(op.date, state.terms.startDate);
+          if (prepay > 0) {
+            actualTotalByMonth[mPrepay] = (actualTotalByMonth[mPrepay] || 0) + prepay;
+            actualPrepayByMonth[mPrepay] = (actualPrepayByMonth[mPrepay] || 0) + prepay;
+            if (mPrepay > lastActualMonth) lastActualMonth = mPrepay;
+          }
+
+          if (interest > 0) {
+            const opMonth = getMonthIndexFromDate(op.date, state.terms.startDate);
+            const targetM = totalMonths > 0
+              ? Math.min(totalMonths, Math.max(1, opMonth > 1 ? opMonth - 1 : 1))
+              : Math.max(1, opMonth > 1 ? opMonth - 1 : 1);
+
+            actualTotalByMonth[targetM] = (actualTotalByMonth[targetM] || 0) + interest;
+            actualInterestByMonth[targetM] = (actualInterestByMonth[targetM] || 0) + interest;
+            if (targetM > lastActualMonth) lastActualMonth = targetM;
+          }
+        }
+      }
+
+      const budgets = overrideBudgets || planToMonthlyBudgets(totalMonths, state.prepayPlan);
+
+      const labels = [];
+      const mandatorySeries = [];
+      const extraPlanSeries = [];
+      const interestSeries = [];
+      const actualSeries = [];
+      const remainingToPlanSeries = [];
+      const budgetSeries = [];
+      const interestByMonth = {};
+      const mandatoryPayByMonth = {};
+
+      let balBase = initialPrincipal;
+      let balPlan = initialPrincipal;
+      let intBaseTotal = 0;
+      let intPlanTotal = 0;
+      let closeMonth = null;
+
+      for (let m = 1; m <= totalMonths; m++) {
+        labels.push(`${m}`);
+        const period = getRatePeriodForMonth(m);
+        const rate = (Number(period.rate) || 0) / 100;
+        const remN = Math.max(1, totalMonths - m + 1);
+
+        // 1. Сценарий без плановых досрочек
+        if (balBase > 0) {
+          const iBase = calculateMonthInterest(balBase, m, state.terms.startDate);
+          intBaseTotal += iBase;
+          if (period.payPrincipal) {
+            const payBase = state.terms.paymentType === 'diff'
+              ? (balBase / remN) + iBase
+              : pmt(rate / 12, remN, balBase);
+            const princBase = Math.min(balBase, Math.max(0, payBase - iBase));
+            balBase = Math.max(0, balBase - princBase);
+          }
+        }
+
+        // 2. Сценарий с заданным планом бюджета
+        let iPlan = 0;
+        let mandatoryPrinc = 0;
+        let mandatoryPay = 0;
+        let plannedExtra = 0;
+        const targetBudget = Math.max(0, Number(budgets[m - 1]) || 0);
+
+        if (balPlan > 0) {
+          iPlan = calculateMonthInterest(balPlan, m, state.terms.startDate);
+          intPlanTotal += iPlan;
+          interestByMonth[m] = iPlan;
+
+          if (!period.payPrincipal) {
+            mandatoryPrinc = 0;
+            mandatoryPay = iPlan;
+          } else if (state.terms.paymentType === 'diff') {
+            mandatoryPrinc = Math.min(balPlan, balPlan / remN);
+            mandatoryPay = mandatoryPrinc + iPlan;
+          } else {
+            const ann = pmt(rate / 12, remN, balPlan);
+            mandatoryPay = Math.min(balPlan + iPlan, ann);
+            mandatoryPrinc = Math.min(balPlan, Math.max(0, mandatoryPay - iPlan));
+          }
+
+          mandatoryPayByMonth[m] = mandatoryPay;
+
+          balPlan = Math.max(0, balPlan - mandatoryPrinc);
+
+          // Чистая плановая досрочка (НЕ подменяется фактическим крупным платежом)
+          if (targetBudget > 0 && balPlan > 0) {
+            plannedExtra = Math.min(balPlan, Math.max(0, targetBudget - mandatoryPay));
+          } else {
+            plannedExtra = 0;
+          }
+
+          // Для динамики остатка долга учитываем фактическую досрочку, если она была в этом месяце
+          const actualPrepay = actualPrepayByMonth[m] || 0;
+          const appliedExtra = actualPrepay > 0 ? Math.min(balPlan, actualPrepay) : plannedExtra;
+          balPlan = Math.max(0, balPlan - appliedExtra);
+
+          if (balPlan <= 0.01 && closeMonth === null) {
+            balPlan = 0;
+            closeMonth = m;
+          }
+        }
+
+        const totalPlanMonth = mandatoryPay + plannedExtra;
+        const rawActual = actualTotalByMonth[m] || 0;
+        const hasPositiveActual = rawActual > 0;
+        const remToPlan = hasPositiveActual ? Math.max(0, totalPlanMonth - rawActual) : totalPlanMonth;
+
+        mandatorySeries.push(+mandatoryPay.toFixed(2));
+        extraPlanSeries.push(+plannedExtra.toFixed(2));
+        interestSeries.push(+iPlan.toFixed(2));
+        // Если в текущем или будущем месяце платежей ещё нет (сумма === 0), ставим null
+        actualSeries.push(m <= lastActualMonth && hasPositiveActual ? +rawActual.toFixed(2) : null);
+        remainingToPlanSeries.push(+remToPlan.toFixed(2));
+        budgetSeries.push(targetBudget > 0 ? targetBudget : totalPlanMonth);
+      }
+
+      const nowStr = new Date().toISOString().slice(0, 10);
+      const currentMonthIdx = state.terms.startDate ? getMonthIndexFromDate(nowStr, state.terms.startDate) : 1;
+      const activeMonthIdx = totalMonths > 0 ? Math.min(totalMonths, Math.max(1, currentMonthIdx)) : 1;
+      const activePeriod = getRatePeriodForMonth(activeMonthIdx);
+      const activeRate = (Number(activePeriod.rate) || 0) / 100;
+      const nextMonthInterest = calculateMonthInterest(currentPrincipal, activeMonthIdx, state.terms.startDate);
+      const remActive = Math.max(1, totalMonths - activeMonthIdx + 1);
+
+      let nextMandatory = 0;
+      if (currentPrincipal > 0 && totalMonths > 0) {
+        if (!activePeriod.payPrincipal) nextMandatory = nextMonthInterest;
+        else if (state.terms.paymentType === 'diff') nextMandatory = (currentPrincipal / remActive) + nextMonthInterest;
+        else nextMandatory = pmt(activeRate / 12, remActive, currentPrincipal);
+      }
+
+      const activeBudget = Number(budgets[activeMonthIdx - 1]) || 0;
+      const nextPlannedPrepay = activeBudget > 0
+        ? Math.min(currentPrincipal, Math.max(0, activeBudget - nextMandatory))
+        : 0;
+
+      const clampedCurrentMonthIdx = totalMonths > 0 ? Math.min(totalMonths, Math.max(1, currentMonthIdx)) : 1;
+
+      return {
+        sortedOps,
+        totalPrepaid,
+        totalPaidInterest,
+        currentPrincipal,
+        progressPct,
+        currentMonthIdx: clampedCurrentMonthIdx,
+        activeMonthIdx,
+        activePeriod,
+        nextMonthInterest,
+        nextMandatory,
+        nextPlannedPrepay,
+        labels,
+        mandatorySeries,
+        extraPlanSeries,
+        interestSeries,
+        actualSeries,
+        remainingToPlanSeries,
+        budgetSeries,
+        budgets,
+        intBaseTotal,
+        intPlanTotal,
+        savedInterest: Math.max(0, intBaseTotal - intPlanTotal),
+        closeMonth,
+        actualPrepayByMonth,
+        actualInterestByMonth,
+        interestByMonth,
+        mandatoryPayByMonth
+      };
+    }
+
+    /**
+     * Расчёт для блока «Моё влияние на периоды кредита» (строго БЕЗ будущих плановых досрочек):
+     * - Сценарий А: фактические досрочки из «Истории» учтены, дальше только обязательный платёж
+     * - Сценарий Б: изначальный график с 1-го дня без единой досрочки
+     */
+    function buildPeriodImpactAnalysis(model) {
+      const initialPrincipal = Math.max(0, Number(state.terms.initialPrincipal) || 0);
+      const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const periods = [...(state.terms.ratePeriods || [])].sort((a, b) => a.fromMonth - b.fromMonth);
+
+      if (initialPrincipal <= 0 || totalMonths <= 0 || periods.length === 0) {
+        return { rows: [], totalSavedInterest: 0 };
+      }
+
+      const nowStr = new Date().toISOString().slice(0, 10);
+      const currentMonthIdx = model.currentMonthIdx
+        || (state.terms.startDate && typeof getMonthIndexFromDate === 'function'
+          ? getMonthIndexFromDate(nowStr, state.terms.startDate)
+          : 1);
+
+      const actualPrepayByMonth = model.actualPrepayByMonth || {};
+      const baseMandByMonth = {};
+      const factOnlyMandByMonth = {};
+      const factOnlyClosedAtMonth = {};
+
+      let balBase = initialPrincipal;
+      let balFactOnly = initialPrincipal;
+      let intBaseTotal = 0;
+      let intFactOnlyTotal = 0;
+
+      for (let m = 1; m <= totalMonths; m++) {
+        const period = getRatePeriodForMonth(m);
+        const rate = (Number(period.rate) || 0) / 100;
+        const remN = Math.max(1, totalMonths - m + 1);
+
+        // Сценарий Б: без досрочек вообще
+        let mandBase = 0;
+        if (balBase > 0.01) {
+          const iBase = calculateMonthInterest(balBase, m, state.terms.startDate);
+          intBaseTotal += iBase;
+          if (!period.payPrincipal) {
+            mandBase = iBase;
+          } else if (state.terms.paymentType === 'diff') {
+            mandBase = Math.min(balBase, balBase / remN) + iBase;
+            balBase = Math.max(0, balBase - Math.min(balBase, balBase / remN));
+          } else {
+            const ann = pmt(rate / 12, remN, balBase);
+            mandBase = Math.min(balBase + iBase, ann);
+            balBase = Math.max(0, balBase - Math.max(0, mandBase - iBase));
+          }
+        }
+        baseMandByMonth[m] = mandBase;
+
+        // Сценарий А: только уже внесённые фактические досрочки (без будущих плановых)
+        let mandFact = 0;
+        if (balFactOnly <= 0.01) {
+          factOnlyClosedAtMonth[m] = true;
+        } else {
+          factOnlyClosedAtMonth[m] = false;
+          const iFact = calculateMonthInterest(balFactOnly, m, state.terms.startDate);
+          intFactOnlyTotal += iFact;
+          let princFact = 0;
+          if (!period.payPrincipal) {
+            mandFact = iFact;
+          } else if (state.terms.paymentType === 'diff') {
+            princFact = Math.min(balFactOnly, balFactOnly / remN);
+            mandFact = princFact + iFact;
+          } else {
+            const ann = pmt(rate / 12, remN, balFactOnly);
+            mandFact = Math.min(balFactOnly + iFact, ann);
+            princFact = Math.min(balFactOnly, Math.max(0, mandFact - iFact));
+          }
+          balFactOnly = Math.max(0, balFactOnly - princFact);
+          const actPrepay = actualPrepayByMonth[m] || 0;
+          if (actPrepay > 0 && balFactOnly > 0) {
+            balFactOnly = Math.max(0, balFactOnly - Math.min(balFactOnly, actPrepay));
+          }
+        }
+        factOnlyMandByMonth[m] = mandFact;
+      }
+
+      const rows = periods
+        .map((p, idx) => {
+          const startM = Math.max(1, Math.min(totalMonths, parseInt(p.fromMonth, 10) || 1));
+          const currPay = factOnlyMandByMonth[startM] || 0;
+          const basePay = baseMandByMonth[startM] || 0;
+          const closedEarly = !!factOnlyClosedAtMonth[startM];
+          const diff = currPay - basePay; // отрицательное = экономия
+          return {
+            title: p.label || `Период ${idx + 1}`,
+            fromMonth: startM,
+            rate: Number(p.rate) || 0,
+            currPay,
+            basePay,
+            diff,
+            closedEarly
+          };
+        })
+        .filter(row => row.fromMonth > currentMonthIdx);
+
+      return {
+        rows,
+        totalSavedInterest: Math.max(0, intBaseTotal - intFactOnlyTotal)
+      };
+    }
+
+
+    function renderPeriodImpact(model) {
+      const list = document.getElementById('periodImpactList');
+      const totalEl = document.getElementById('impactTotalSavedInt');
+      if (!list || !totalEl) return;
+
+      const analysis = buildPeriodImpactAnalysis(model);
+      if (analysis.rows.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Заполните сумму, срок и процентные периоды во вкладке «Условия».</p>';
+        totalEl.textContent = '—';
+        return;
+      }
+
+      list.innerHTML = analysis.rows.map((r) => {
+        const savedMonthly = Math.max(0, r.basePay - r.currPay);
+        const savedText = savedMonthly > 0.009
+          ? `-${fmtMoney(savedMonthly)}/мес`
+          : `0,00 ${state.terms.currency || 'BYN'}/мес`;
+        return `
+          <div class="rounded-2xl bg-slate-900/85 border border-slate-800 px-3.5 py-3 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(r.title)}</p>
+              <p class="text-[11px] text-slate-400 mt-0.5 tabular-nums">с ${r.fromMonth}-го мес. · ${r.rate.toFixed(2)}%</p>
+            </div>
+            <div class="text-right shrink-0">
+              ${r.closedEarly
+                ? `<span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Закрыт досрочно</span>`
+                : `<p class="text-sm font-extrabold tabular-nums text-white">${fmtMoney(r.currPay)}/мес</p>`
+              }
+              <p class="text-[11px] font-semibold tabular-nums mt-0.5 ${savedMonthly > 0.009 ? 'text-emerald-400' : 'text-slate-400'}">
+                ${savedText}
+              </p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      totalEl.textContent = fmtMoney(analysis.totalSavedInterest);
+    }
+
+    /**
+     * Основной график на «Главной»:
+     * - При выборе «Весь» ось X обрезается по месяцу закрытия кредита (+ 1 мес. запаса)
+     * - Бейджи пиков оформлены капсулами с paddingTop и защитой от наложения
+     * - Линия Факт не падает в 0 на незакрытом месяце (null)
+     */
+    function renderMainChart(model) {
+      const total = model.labels.length;
+      let count = total;
+      if (state.chartRange === '12') count = Math.min(12, total);
+      else if (state.chartRange === '24') count = Math.min(24, total);
+      else if (state.chartRange === '60') count = Math.min(60, total);
+      else if (state.chartRange === 'all') {
+        count = model.closeMonth ? Math.min(total, model.closeMonth + 1) : total;
+      }
+
+      const labels = model.labels.slice(0, count);
+      const mand = model.mandatorySeries.slice(0, count);
+      const extra = model.extraPlanSeries.slice(0, count);
+      const interest = model.interestSeries.slice(0, count);
+      const actualRaw = model.actualSeries.slice(0, count);
+      const remRaw = model.remainingToPlanSeries.slice(0, count);
+      const budgetsSlice = model.budgets.slice(0, count);
+
+      const yCap = computeYCap(budgetsSlice, mand.map((v, i) => v + (extra[i] || 0)));
+
+      const overflowLabels = {};
+      const actualClamped = actualRaw.map((v, i) => {
+        if (v === null || v === undefined) return null;
+        if (v > yCap) {
+          overflowLabels[i] = formatShortK(v);
+          return yCap;
+        }
+        return v;
+      });
+      const remClamped = remRaw;
+
+      document.getElementById('chartCapNote').textContent = `Потолок: ${formatShortK(yCap)}`;
+      document.getElementById('chartTitle').textContent = total > 0
+        ? `Платежи и проценты (${count} мес.)`
+        : 'Платежи и проценты';
+
+      const capBadgePlugin = {
+        id: 'capBadgePlugin',
+        afterDatasetsDraw(chart) {
+          const { ctx, chartArea } = chart;
+          const meta = chart.getDatasetMeta(2); // dataset index 2 = Факт
+          if (!meta || !meta.data) return;
+          ctx.save();
+          ctx.font = '700 9.5px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          const placed = [];
+          Object.entries(overflowLabels).forEach(([idxStr, text]) => {
+            const pt = meta.data[Number(idxStr)];
+            if (!pt) return;
+            const padX = 5;
+            const pillH = 15;
+            const w = ctx.measureText(text).width + padX * 2;
+            const minX = (chartArea ? chartArea.left : 0) + w / 2 + 2;
+            const maxX = (chartArea ? chartArea.right : chart.width) - w / 2 - 2;
+            const cx = Math.max(minX, Math.min(maxX, pt.x));
+            let cy = Math.max(10, pt.y - 12);
+
+            // Избегаем наложения соседних капсул
+            for (const prev of placed) {
+              if (Math.abs(cx - prev.cx) < (w + prev.w) / 2 + 3 && Math.abs(cy - prev.cy) < pillH + 2) {
+                cy = Math.max(8, prev.cy - pillH - 2);
+              }
+            }
+            placed.push({ cx, cy, w });
+
+            const rx = cx - w / 2;
+            const ry = cy - pillH / 2;
+            const r = 5;
+
+            ctx.beginPath();
+            ctx.roundRect(rx, ry, w, pillH, r);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+            ctx.fill();
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+            ctx.stroke();
+
+            ctx.fillStyle = '#fda4af';
+            ctx.fillText(text, cx, cy + 0.5);
+          });
+          ctx.restore();
+        }
+      };
+
+      const ctx = document.getElementById('mainChart').getContext('2d');
+      if (state.chart) state.chart.destroy();
+
+      state.chart = new Chart(ctx, {
+        type: 'bar',
+        plugins: [capBadgePlugin],
+        data: {
+          labels,
+          datasets: [
+            {
+              type: 'bar',
+              label: 'Плановая досрочка',
+              data: extra,
+              yAxisID: 'y',
+              backgroundColor: 'rgba(168, 85, 247, 0.48)',
+              borderColor: 'rgba(216, 180, 254, 0.7)',
+              borderWidth: 1,
+              stack: 'plan',
+              borderRadius: 2,
+              order: 4
+            },
+            {
+              type: 'bar',
+              label: 'Обязательный платёж',
+              data: mand,
+              yAxisID: 'y',
+              backgroundColor: 'rgba(59, 130, 246, 0.78)',
+              stack: 'plan',
+              borderRadius: 2,
+              order: 3
+            },
+            {
+              type: 'line',
+              label: 'Факт',
+              data: actualClamped,
+              yAxisID: 'yLines',
+              borderColor: '#34d399',
+              backgroundColor: '#34d399',
+              borderWidth: 2.2,
+              pointRadius: 2.5,
+              spanGaps: false,
+              order: 1
+            },
+            {
+              type: 'line',
+              label: 'Остаток до плана',
+              data: remClamped,
+              yAxisID: 'yLines',
+              borderColor: '#ef4444',
+              backgroundColor: '#ef4444',
+              borderWidth: 2,
+              pointRadius: 0,
+              tension: 0.2,
+              order: 2
+            },
+            {
+              type: 'line',
+              label: 'Проценты',
+              data: interest,
+              yAxisID: 'yLines',
+              borderColor: '#fbbf24',
+              backgroundColor: '#fbbf24',
+              borderWidth: 2,
+              pointRadius: 0,
+              tension: 0.25,
+              order: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          layout: {
+            padding: {
+              top: 26
+            }
+          },
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
+              borderColor: document.documentElement.classList.contains('dark') ? 'rgba(148,163,184,0.25)' : 'rgba(15,23,42,0.14)',
+              borderWidth: 1,
+              titleColor: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a',
+              bodyColor: document.documentElement.classList.contains('dark') ? '#cbd5e1' : '#334155',
+              callbacks: {
+                title: (items) => {
+                  const m = parseInt(items[0]?.label, 10) || 1;
+                  return `Месяц ${m} (${getMonthDateLabel(m)})`;
+                },
+                label: (c) => {
+                  const idx = c.dataIndex;
+                  if (c.dataset.label === 'Факт' && overflowLabels[idx]) {
+                    return `Факт: ${fmtMoney(actualRaw[idx])} (выше потолка)`;
+                  }
+                  if (c.parsed.y === null || c.parsed.y === undefined) return null;
+                  return `${c.dataset.label}: ${fmtMoney(c.parsed.y)}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { display: false },
+              ticks: { color: document.documentElement.classList.contains('dark') ? '#94a3b8' : '#475569', font: { size: 10 }, maxTicksLimit: 12 }
+            },
+            y: {
+              stacked: true,
+              min: 0,
+              max: yCap,
+              grid: { color: document.documentElement.classList.contains('dark') ? 'rgba(148, 163, 184, 0.1)' : 'rgba(15, 23, 42, 0.08)' },
+              ticks: {
+                color: document.documentElement.classList.contains('dark') ? '#94a3b8' : '#475569',
+                font: { size: 10 },
+                callback: (v) => formatShortK(v)
+              }
+            },
+            yLines: {
+              stacked: false,
+              display: false,
+              min: 0,
+              max: yCap
+            }
+          }
+        }
+      });
+    }
+
+    function syncPeriodsToDraft(totalMonths, currentMonthIdx) {
+      state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+      if (!state.eqPeriods || state.eqPeriods.length === 0) return;
+      state.eqPeriods.forEach(p => {
+        const f = Math.max(1, Number(p.from) || 1);
+        const t = Math.min(totalMonths, Math.max(f, Number(p.to) || f));
+        const amt = Math.max(0, Number(p.amount) || 0);
+        for (let m = f; m <= t; m++) {
+          if (m >= currentMonthIdx) {
+            state.draftBudgets[m - 1] = amt;
+          }
+        }
+      });
+    }
+
+    function renderEqualizerPeriodsCard(monthListEl, currentMonthIdx, totalMonths) {
+      if (!state.eqPeriods || state.eqPeriods.length === 0) {
+        const fromM = Math.max(1, currentMonthIdx);
+        const toM = Math.min(totalMonths, fromM + 11);
+        const defaultAmt = state.draftBudgets[fromM - 1] || 0;
+        state.eqPeriods = [{ id: `p-${Date.now()}`, from: fromM, to: toM, amount: defaultAmt }];
+      }
+      state.eqPeriods.forEach(p => {
+        const f = Math.max(1, Number(p.from) || 1);
+        const t = Math.min(totalMonths, Math.max(f, Number(p.to) || f));
+        const amt = Math.max(0, Number(p.amount) || 0);
+        for (let m = f; m <= t; m++) {
+          if (m >= currentMonthIdx) state.draftBudgets[m - 1] = amt;
+        }
+      });
+      monthListEl.innerHTML = '';
+      const container = document.createElement('div');
+      container.className = 'space-y-3';
+      state.eqPeriods.forEach((period, idx) => {
+        const fromM = Math.max(1, Number(period.from) || currentMonthIdx);
+        const toM = Math.min(totalMonths, Math.max(fromM, Number(period.to) || totalMonths));
+        const curAmt = Math.max(0, Number(period.amount) || 0);
+        let optionsFrom = '', optionsTo = '';
+        for (let m = 1; m <= totalMonths; m++) {
+          const disabled = m < currentMonthIdx ? 'disabled class="text-slate-600"' : '';
+          optionsFrom += `<option value="${m}" ${m === fromM ? 'selected' : ''} ${disabled}>Мес. ${m} (${getMonthDateLabel(m)})</option>`;
+          optionsTo += `<option value="${m}" ${m === toM ? 'selected' : ''} ${m < fromM ? 'disabled class="text-slate-600"' : ''}>Мес. ${m} (${getMonthDateLabel(m)})</option>`;
+        }
+        const card = document.createElement('div');
+        card.className = 'glass-card rounded-2xl p-3.5 space-y-3 bg-slate-900/90 border border-slate-800 relative';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-purple-300">Период #${idx + 1}</span>
+            ${state.eqPeriods.length > 1 ? `<button type="button" data-del-period="${period.id}" class="w-7 h-7 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs flex items-center justify-center transition" aria-label="Удалить период">✕</button>` : ''}
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">С мес.</label>
+              <select data-period-from="${idx}" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-semibold text-white focus:outline-none focus:border-purple-500">${optionsFrom}</select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">По мес.</label>
+              <select data-period-to="${idx}" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-semibold text-white focus:outline-none focus:border-purple-500">${optionsTo}</select>
+            </div>
+          </div>
+          <div class="space-y-1.5 pt-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-300 font-medium">Сумма на диапазон</span>
+              <span id="eqPeriodAmtVal-${idx}" class="font-bold tabular-nums text-purple-300">${fmtMoney(curAmt)}/мес</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <input data-period-slider="${idx}" type="range" min="0" max="30000" step="100" value="${curAmt}" ontouchstart="event.stopPropagation()" ontouchmove="event.stopPropagation()" class="w-full accent-purple-500 bg-slate-950 h-2 rounded-lg appearance-none cursor-pointer" />
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-period-adjust="${idx}" data-period-delta="-500" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">-500</button>
+                <button type="button" data-period-adjust="${idx}" data-period-delta="500" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">+500</button>
+              </div>
+            </div>
+          </div>`;
+        container.appendChild(card);
+      });
+      const addBtnContainer = document.createElement('div');
+      addBtnContainer.innerHTML = `<button type="button" id="btnAddPeriod" class="w-full rounded-xl py-2.5 px-4 text-xs font-bold bg-purple-600/20 hover:bg-purple-600/30 text-purple-200 border border-purple-400/35 transition flex items-center justify-center gap-2"><span>+ Добавить период</span></button>`;
+      container.appendChild(addBtnContainer);
+      monthListEl.appendChild(container);
+
+    container.querySelectorAll('[data-period-from]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.getAttribute('data-period-from'));
+        let f = Number(sel.value);
+        let t = Number(container.querySelector(`[data-period-to="${idx}"]`).value);
+        if (f > t) t = f;
+        state.eqPeriods[idx].from = f;
+        state.eqPeriods[idx].to = t;
+        renderEqualizer();
+      });
+    });
+    container.querySelectorAll('[data-period-to]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.getAttribute('data-period-to'));
+        let f = Number(container.querySelector(`[data-period-from="${idx}"]`).value);
+        let t = Number(sel.value);
+        if (t < f) f = t;
+        state.eqPeriods[idx].from = f;
+        state.eqPeriods[idx].to = t;
+        renderEqualizer();
+      });
+    });
+    container.querySelectorAll('[data-del-period]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-del-period');
+        state.eqPeriods = state.eqPeriods.filter(p => p.id !== id);
+        renderEqualizer();
+      });
+    });
+    const applyPeriodValueOptimized = (idx, val) => {
+      const clamped = Math.min(30000, Math.max(0, val));
+      state.eqPeriods[idx].amount = clamped;
+      const f = state.eqPeriods[idx].from;
+      const t = state.eqPeriods[idx].to;
+      for (let m = Math.max(1, currentMonthIdx); m <= totalMonths; m++) {
+        if (m >= f && m <= t) state.draftBudgets[m - 1] = clamped;
+      }
+      const valEl = document.getElementById(`eqPeriodAmtVal-${idx}`);
+      if (valEl) valEl.textContent = `${fmtMoney(clamped)}/мес`;
+      if (!state.eqPeriodRafPending) {
+        state.eqPeriodRafPending = true;
+        requestAnimationFrame(() => {
+          state.eqPeriodRafPending = false;
+          renderEqualizer(true);
+        });
+      }
+    };
+    container.querySelectorAll('[data-period-slider]').forEach((slider) => {
+      const idx = Number(slider.getAttribute('data-period-slider'));
+      slider.addEventListener('input', (e) => {
+        applyPeriodValueOptimized(idx, Number(e.target.value));
+      });
+    });
+    container.querySelectorAll('[data-period-adjust]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-period-adjust'));
+        const delta = Number(btn.getAttribute('data-period-delta'));
+        const currentVal = state.eqPeriods[idx].amount || 0;
+        const newVal = Math.min(30000, Math.max(0, currentVal + delta));
+        state.eqPeriods[idx].amount = newVal;
+        const slider = container.querySelector(`[data-period-slider="${idx}"]`);
+        if (slider) slider.value = newVal;
+        const valEl = document.getElementById(`eqPeriodAmtVal-${idx}`);
+        if (valEl) valEl.textContent = `${fmtMoney(newVal)}/мес`;
+        renderEqualizer();
+      });
+    });
+    const addBtn = container.querySelector('#btnAddPeriod');
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        const lastPeriod = state.eqPeriods[state.eqPeriods.length - 1];
+        const nextFrom = lastPeriod ? Math.min(totalMonths, Number(lastPeriod.to) + 1) : Math.max(1, currentMonthIdx);
+        const nextTo = Math.min(totalMonths, Math.max(nextFrom, totalMonths));
+        const defaultAmt = lastPeriod ? lastPeriod.amount : (state.draftBudgets[nextFrom - 1] || 0);
+        state.eqPeriods.push({ id: `p-${Date.now()}`, from: nextFrom, to: nextTo, amount: defaultAmt });
+        renderEqualizer();
+      });
+    }
+  }
+
+
+
+    /** Интерактивный эквалайзер (черновик) с корректным переключением 12м / 24м / Весь */
+    function renderEqualizer(skipMonthList = false) {
+      const panel = document.getElementById('equalizerPanel');
+      const chevron = document.getElementById('eqToggleChevron');
+      panel.classList.toggle('hidden', !state.eqOpen);
+      chevron.textContent = state.eqOpen ? '▲' : '▼';
+      if (!state.eqOpen) return;
+
+      const totalMonths = Math.max(0, state.terms.totalMonths || 0);
+      if (totalMonths === 0) {
+        document.getElementById('eqTrack').innerHTML = '<div class="w-full flex items-center justify-center text-xs text-slate-500">Укажите срок кредита во вкладке «Условия»</div>';
+        return;
+      }
+
+      const currentMonthIdx = getCurrentMonthIdx();
+      if (state.draftBudgets.length !== totalMonths) {
+        state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+      }
+      // Принудительно фиксируем прошедшие месяцы (m < currentMonthIdx) по фактической досрочке из Истории
+      state.draftBudgets = getDraftBudgetsWithLockedPast(totalMonths);
+
+      const currentModel = buildSchedule(null);
+      
+      // При расчёте сравнения «Черновик vs Текущий план» убедись, что плановый бюджет из черновика применяется строго начиная с текущего месяца (m >= currentMonthIdx), а прошедшие месяцы считаются исключительно по фактическим операциям из «Истории».
+      // Для расчёта draftModel передадим измененный массив бюджетов, где для m < currentMonthIdx бюджет равен фактическому платежу/досрочке или текущему плану (или фактическому расписанию), либо создадим гибридный массив бюджетов для сравнения.
+      const hybridDraftBudgets = [...state.draftBudgets];
+      const actualModel = buildSchedule(new Array(totalMonths).fill(0));
+      for (let m = 1; m <= totalMonths; m++) {
+        if (m < currentMonthIdx) {
+          // Для прошедших месяцев в сравнении черновика используем фактический бюджет из истории (или обязательный если нет досрочки)
+          const actTotal = (actualModel.actualSeries[m - 1] !== null && actualModel.actualSeries[m - 1] !== undefined)
+            ? actualModel.actualSeries[m - 1]
+            : (actualModel.mandatorySeries[m - 1] || 0);
+          hybridDraftBudgets[m - 1] = actTotal;
+        }
+      }
+      const draftModel = buildSchedule(hybridDraftBudgets);
+
+      let visibleCount = totalMonths;
+      if (state.eqRange === '12') visibleCount = Math.min(12, totalMonths);
+      else if (state.eqRange === '24') visibleCount = Math.min(24, totalMonths);
+      else if (state.eqRange === '60') visibleCount = Math.min(60, totalMonths);
+      else if (state.eqRange === 'all') {
+        visibleCount = draftModel.closeMonth ? Math.min(totalMonths, draftModel.closeMonth + 1) : totalMonths;
+      }
+
+      document.querySelectorAll('.eq-range-btn').forEach((b) => {
+        const active = b.getAttribute('data-eq-range') === state.eqRange;
+        b.className = active
+          ? 'eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-purple-600 text-white transition'
+          : 'eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition';
+      });
+
+      document.querySelectorAll('.eq-mode-btn').forEach((b) => {
+        const active = b.getAttribute('data-eq-mode') === state.eqMode;
+        b.className = active
+          ? 'eq-mode-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition bg-purple-600 text-white'
+          : 'eq-mode-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition text-slate-400 hover:text-slate-200';
+      });
+
+      if (!state.eqPeriodFrom || state.eqPeriodFrom < currentMonthIdx) {
+        state.eqPeriodFrom = Math.max(1, currentMonthIdx);
+      }
+      if (!state.eqPeriodTo || state.eqPeriodTo < state.eqPeriodFrom || state.eqPeriodTo > totalMonths) {
+        state.eqPeriodTo = Math.min(totalMonths, Math.max(state.eqPeriodFrom, currentMonthIdx + 11));
+      }
+      if (state.eqPeriodAmount === undefined || state.eqPeriodAmount === null) {
+        state.eqPeriodAmount = state.draftBudgets[state.eqPeriodFrom - 1] || 0;
+      }
+
+      const baseCap = computeYCap(
+        state.draftBudgets.slice(0, visibleCount),
+        draftModel.mandatorySeries.slice(0, visibleCount)
+      );
+      const maxDraftVal = Math.max(
+        ...state.draftBudgets.slice(0, visibleCount),
+        ...draftModel.mandatorySeries.slice(0, visibleCount),
+        ...(draftModel.actualSeries || []).filter(v => v !== null && v !== undefined)
+      );
+      const yCap = Math.max(baseCap, maxDraftVal * 1.15, 1);
+      document.getElementById('eqCapNote').textContent = `Потолок: ${formatShortK(yCap)} · ${visibleCount} мес.`;
+
+      const track = document.getElementById('eqTrack');
+      track.innerHTML = '';
+
+      const scrollEl = track.parentElement;
+      const availWidth = Math.max(260, (scrollEl?.clientWidth || 340) - 16);
+
+      const colWidth = visibleCount > 0 ? (availWidth / visibleCount) : 46;
+      track.style.setProperty('--eq-col-w', `${colWidth}px`);
+
+      const innerHeight = track.clientHeight ? Math.max(90, track.clientHeight - 46) : 114;
+      const svgWidth = availWidth;
+      track.style.width = '100%';
+
+      const toY = (val) => {
+        const clamped = Math.max(0, Math.min(yCap, val));
+        return +(innerHeight - (clamped / yCap) * innerHeight).toFixed(1);
+      };
+
+      const factPts = [];
+      const remPts = [];
+      const intPts = [];
+
+      for (let i = 0; i < visibleCount; i++) {
+        const x = +(i * colWidth + colWidth / 2).toFixed(1);
+        const actual = draftModel.actualSeries[i];
+        const rem = draftModel.remainingToPlanSeries[i] || 0;
+        const intr = draftModel.interestSeries[i] || 0;
+
+        if (actual !== null && actual !== undefined) factPts.push(`${x},${toY(actual)}`);
+        remPts.push(`${x},${toY(rem)}`);
+        intPts.push(`${x},${toY(intr)}`);
+      }
+
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'eq-svg-layer');
+      svg.style.width = `${svgWidth}px`;
+      svg.setAttribute('viewBox', `0 0 ${svgWidth} ${innerHeight}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.innerHTML = `
+        <polyline fill="none" stroke="#fbbf24" stroke-width="2" points="${intPts.join(' ')}" />
+        <polyline fill="none" stroke="#ef4444" stroke-width="2" points="${remPts.join(' ')}" />
+        ${factPts.length > 0 ? `<polyline fill="none" stroke="#34d399" stroke-width="2.4" points="${factPts.join(' ')}" />` : ''}
+      `;
+      track.appendChild(svg);
+
+      for (let i = 0; i < visibleCount; i++) {
+        const m = i + 1;
+        const isPast = m < currentMonthIdx;
+        const mand = draftModel.mandatorySeries[i] || 0;
+        const extra = draftModel.extraPlanSeries[i] || 0;
+        const totalBar = mand + extra;
+        const actual = draftModel.actualSeries[i];
+
+        const mandPct = Math.min(100, (mand / yCap) * 100);
+        const extraPct = Math.min(100 - mandPct, (extra / yCap) * 100);
+        const knobPct = Math.min(100, (totalBar / yCap) * 100);
+        const isOverflow = actual !== null && actual > yCap;
+        const isZeroExtra = extra <= 0.01;
+
+        const labelStep = visibleCount > 120 ? 24 : (visibleCount > 60 ? 12 : (visibleCount > 24 ? 6 : 1));
+        const showLabel = m === 1 || m === visibleCount || m % labelStep === 0;
+        const col = document.createElement('div');
+        col.className = 'eq-col';
+        col.style.padding = colWidth < 6 ? '0' : (colWidth < 14 ? '0 0.5px' : (colWidth < 24 ? '0 1.5px' : '0 4px'));
+        col.innerHTML = `
+          ${isOverflow ? `<span class="eq-cap-tag">${formatShortK(actual)}</span>` : ''}
+          <div class="eq-bar-extra ${isPast ? 'opacity-50' : ''}" style="height:${extraPct}%"></div>
+          <div class="eq-bar-mand ${isPast ? 'opacity-50' : ''}" style="height:${mandPct}%"></div>
+          ${showLabel ? `<span class="eq-month-lbl ${isPast ? 'opacity-60' : ''}">${m}</span>` : ''}
+        `;
+        track.appendChild(col);
+      }
+
+      // Дельта Черновик vs Текущий план
+      const deltaInt = draftModel.intPlanTotal - currentModel.intPlanTotal;
+      const intEl = document.getElementById('eqDeltaInterest');
+      intEl.textContent = `${deltaInt > 0 ? '+' : ''}${fmtMoney(deltaInt)}`;
+      intEl.className = `font-bold tabular-nums ${deltaInt < -0.01 ? 'text-emerald-400' : (deltaInt > 0.01 ? 'text-rose-400' : 'text-slate-200')}`;
+
+      const monthsEl = document.getElementById('eqDeltaMonths');
+      if (currentModel.closeMonth && draftModel.closeMonth) {
+        const diffM = draftModel.closeMonth - currentModel.closeMonth;
+        monthsEl.textContent = diffM === 0 ? 'Без изменений' : `${diffM > 0 ? '+' : ''}${diffM} мес.`;
+        monthsEl.className = `font-bold tabular-nums ${diffM < 0 ? 'text-emerald-400' : (diffM > 0 ? 'text-rose-400' : 'text-slate-200')}`;
+      } else {
+        monthsEl.textContent = 'Без изменений';
+        monthsEl.className = 'font-bold tabular-nums text-slate-200';
+      }
+
+      // Рендер списка слайдеров по месяцам или карточки настройки по периодам
+      if (!skipMonthList) {
+        const monthListEl = document.getElementById('eqMonthList');
+        if (monthListEl) {
+          monthListEl.style.maxHeight = '260px';
+          monthListEl.style.overflowY = 'auto';
+          monthListEl.innerHTML = '';
+
+          if (state.eqMode === 'periods') {
+            renderEqualizerPeriodsCard(monthListEl, currentMonthIdx, totalMonths);
+          } else {
+            let startM = Math.max(1, currentMonthIdx);
+            let endM = totalMonths;
+            if (state.eqRange === '12') endM = Math.min(totalMonths, Math.max(startM, 12));
+            else if (state.eqRange === '24') endM = Math.min(totalMonths, Math.max(startM, 24));
+            else if (state.eqRange === 'all') {
+              endM = draftModel.closeMonth ? Math.min(totalMonths, Math.max(startM, draftModel.closeMonth + 1)) : totalMonths;
+            }
+
+            for (let m = startM; m <= endM; m++) {
+              const i = m - 1;
+              const budgetVal = state.draftBudgets[i] || 0;
+              const dateLbl = getMonthDateLabel(m);
+              const isPast = m < currentMonthIdx;
+
+              const row = document.createElement('div');
+              row.className = 'glass-card rounded-2xl p-3 space-y-2 bg-slate-900/80 border border-slate-800';
+              row.innerHTML = `
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold text-slate-200">Мес. ${m} · ${dateLbl}</span>
+                  <span id="eqRowVal-${i}" class="font-bold tabular-nums text-purple-300">${fmtMoney(budgetVal)}</span>
+                </div>
+                <div class="flex items-center gap-3">
+                  <input type="range" min="0" max="30000" step="100" value="${budgetVal}" data-eq-slider="${i}" ${isPast ? 'disabled' : ''} ontouchstart="event.stopPropagation()" ontouchmove="event.stopPropagation()" class="w-full accent-purple-500 bg-slate-950 h-2 rounded-lg appearance-none cursor-pointer ${isPast ? 'opacity-40 cursor-default' : ''}" />
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-eq-adjust="${i}" data-eq-delta="-500" ${isPast ? 'disabled' : ''} class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition ${isPast ? 'opacity-45 cursor-default' : ''}">-500</button>
+                    <button type="button" data-eq-adjust="${i}" data-eq-delta="500" ${isPast ? 'disabled' : ''} class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition ${isPast ? 'opacity-45 cursor-default' : ''}">+500</button>
+                  </div>
+                </div>
+              `;
+              monthListEl.appendChild(row);
+            }
+
+            monthListEl.querySelectorAll('[data-eq-slider]').forEach((slider) => {
+              slider.addEventListener('input', (e) => {
+                const i = Number(slider.getAttribute('data-eq-slider'));
+                const val = Number(e.target.value);
+                state.draftBudgets[i] = val;
+                const valEl = document.getElementById(`eqRowVal-${i}`);
+                if (valEl) valEl.textContent = fmtMoney(val);
+
+                if (!state.eqRafPending) {
+                  state.eqRafPending = true;
+                  requestAnimationFrame(() => {
+                    state.eqRafPending = false;
+                    renderEqualizer(true);
+                  });
+                }
+              });
+            });
+
+            monthListEl.querySelectorAll('[data-eq-adjust]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const i = Number(btn.getAttribute('data-eq-adjust'));
+                const delta = Number(btn.getAttribute('data-eq-delta'));
+                const currentVal = state.draftBudgets[i] || 0;
+                const newVal = Math.min(30000, Math.max(0, currentVal + delta));
+                state.draftBudgets[i] = newVal;
+
+                const slider = monthListEl.querySelector(`[data-eq-slider="${i}"]`);
+                if (slider) slider.value = newVal;
+                const valEl = document.getElementById(`eqRowVal-${i}`);
+                if (valEl) valEl.textContent = fmtMoney(newVal);
+
+                renderEqualizer();
+              });
+            });
+          }
+        }
+      }
+
+      // Предотвращаем контекстное меню на треке эквалайзера (iOS Safari)
+      track.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Hold & Drag логика согласно 3 точным правилам
+      if (!track.dataset.eqBound) {
+        track.dataset.eqBound = 'true';
+        let holdTimer = null;
+        let autoIncreaseTimer = null;
+        let lastTouchY = 0;
+        let dragStartY = 0;
+        let dragStartBudget = 0;
+
+        const stopAutoIncrease = () => {
+          if (autoIncreaseTimer) {
+            clearInterval(autoIncreaseTimer);
+            autoIncreaseTimer = null;
+          }
+        };
+
+        const startAutoIncrease = (idx) => {
+          if (autoIncreaseTimer) return;
+          autoIncreaseTimer = setInterval(() => {
+            if (state.activeDragMonth !== idx) {
+              stopAutoIncrease();
+              return;
+            }
+            const currentVal = state.draftBudgets[idx] || 0;
+            const nextVal = Math.min(50000, currentVal + 500);
+            if (nextVal !== currentVal) {
+              state.draftBudgets[idx] = nextVal;
+              document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(nextVal)}`;
+
+              const mand = draftModel.mandatorySeries[idx] || 0;
+              const extra = Math.max(0, nextVal - mand);
+              const mandPct = Math.min(100, (mand / yCap) * 100);
+              const extraPct = Math.min(100 - mandPct, (extra / yCap) * 100);
+              const knobPct = Math.min(100, (nextVal / yCap) * 100);
+
+              const cols = track.querySelectorAll('.eq-col');
+              const targetCol = cols[idx];
+              if (targetCol) {
+                const barExtra = targetCol.querySelector('.eq-bar-extra');
+                const targetKnob = targetCol.querySelector('.eq-knob');
+                if (barExtra) barExtra.style.height = `${extraPct}%`;
+                if (targetKnob) {
+                  targetKnob.style.bottom = `${knobPct}%`;
+                  targetKnob.classList.toggle('zero-extra', extra <= 0.01);
+                }
+              }
+            }
+            if (nextVal >= 50000) {
+              stopAutoIncrease();
+            }
+          }, 80);
+        };
+
+
+        const onStart = (e) => {
+          const knob = e.target.closest('.eq-knob');
+          if (!knob || knob.classList.contains('pointer-events-none')) return;
+          const idx = Number(knob.getAttribute('data-eq-idx'));
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          lastTouchY = clientY;
+
+          holdTimer = setTimeout(() => {
+            state.activeDragMonth = idx;
+            dragStartY = lastTouchY;
+            dragStartBudget = state.draftBudgets[idx] || 0;
+            knob.classList.add('holding');
+            document.body.style.overflow = 'hidden';
+            const txt = dragStartBudget <= 0.01 ? '0,00 (без досрочки)' : fmtMoney(dragStartBudget);
+            document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${txt}`;
+          }, 140);
+        };
+
+        const onMove = (e) => {
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          lastTouchY = clientY;
+          if (state.activeDragMonth === null) return;
+          if (e.cancelable) e.preventDefault();
+          const idx = state.activeDragMonth;
+          const rect = track.getBoundingClientRect();
+
+          if (clientY <= rect.top + 10) {
+            startAutoIncrease(idx);
+          } else {
+            stopAutoIncrease();
+            const deltaY = dragStartY - clientY;
+            const eqYMax = yCap;
+            const trackHeight = rect.height || 184;
+            const rawNext = dragStartBudget + Math.round((deltaY / trackHeight) * eqYMax / 100) * 100;
+            const nextBudget = Math.min(50000, Math.max(0, rawNext));
+
+            state.draftBudgets[idx] = nextBudget;
+            const txt = nextBudget <= 0.01 ? '0,00 (без досрочки)' : fmtMoney(nextBudget);
+            document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${txt}`;
+          }
+
+          const mand = draftModel.mandatorySeries[idx] || 0;
+          const totalBar = state.draftBudgets[idx];
+          const extra = Math.max(0, totalBar - mand);
+          const mandPct = Math.min(100, (mand / yCap) * 100);
+          const extraPct = Math.min(100 - mandPct, (extra / yCap) * 100);
+          const knobPct = Math.min(100, (totalBar / yCap) * 100);
+
+          const cols = track.querySelectorAll('.eq-col');
+          const targetCol = cols[idx];
+          if (targetCol) {
+            const barExtra = targetCol.querySelector('.eq-bar-extra');
+            const targetKnob = targetCol.querySelector('.eq-knob');
+            if (barExtra) barExtra.style.height = `${extraPct}%`;
+            if (targetKnob) {
+              targetKnob.style.bottom = `${knobPct}%`;
+              targetKnob.classList.toggle('zero-extra', extra <= 0.01);
+            }
+          }
+        };
+
+        const onEnd = () => {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+          stopAutoIncrease();
+          if (state.activeDragMonth !== null) {
+            state.activeDragMonth = null;
+            document.body.style.overflow = '';
+            track.querySelectorAll('.eq-knob').forEach(k => k.classList.remove('holding'));
+            renderEqualizer(); // Пересчитываем yCap и перерисовываем эквалайзер ровно 1 раз при отпускании
+          }
+        };
+
+        track.addEventListener('touchstart', onStart, { passive: true });
+        track.addEventListener('touchmove', onMove, { passive: false });
+        track.addEventListener('touchend', onEnd, { passive: true });
+        track.addEventListener('touchcancel', onEnd, { passive: true });
+
+        track.addEventListener('mousedown', onStart);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onEnd);
+      }
+    }
+
+    function renderPrepayPlan(model) {
+      const list = document.getElementById('prepayPlanList');
+      list.innerHTML = '';
+
+      if (state.prepayPlan.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Правил бюджета пока нет. Нажми «+ Добавить» или открой эквалайзер.</p>';
+      } else {
+        state.prepayPlan.forEach((rule) => {
+          const card = document.createElement('div');
+          card.className = 'rounded-2xl bg-slate-900/85 border border-slate-800 p-3 space-y-2';
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold ${rule.budget > 0 ? 'text-blue-300' : 'text-slate-400'}">
+                ${rule.budget > 0 ? 'Фиксированный бюджет в месяц' : 'Без досрочного погашения (0 BYN)'}
+              </span>
+              <button type="button" data-pp-del="${rule.id}" class="text-xs text-rose-400 hover:text-rose-300 px-1.5">✕</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[10px] text-slate-400">С мес.</label>
+                <input type="number" min="1" max="${Math.max(1, state.terms.totalMonths || 600)}" value="${rule.fromMonth}" data-pp-field="fromMonth" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">По мес.</label>
+                <input type="number" min="1" max="${Math.max(1, state.terms.totalMonths || 600)}" value="${rule.toMonth}" data-pp-field="toMonth" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">Бюджет/мес</label>
+                <input type="number" min="0" step="100" value="${rule.budget}" data-pp-field="budget" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums ${rule.budget > 0 ? 'text-emerald-300' : 'text-slate-400'} font-semibold" />
+              </div>
+            </div>
+            <input type="text" value="${escapeHtml(rule.note)}" placeholder="Комментарий к периоду" data-pp-field="note" data-pp-id="${rule.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-300 placeholder-slate-600" />
+          `;
+          list.appendChild(card);
+        });
+      }
+
+      list.querySelectorAll('[data-pp-field]').forEach((el) => {
+        el.addEventListener('change', () => {
+          const id = el.getAttribute('data-pp-id');
+          const field = el.getAttribute('data-pp-field');
+          const rule = state.prepayPlan.find(r => r.id === id);
+          if (!rule) return;
+          if (field === 'note') rule.note = el.value;
+          else if (field === 'budget') rule.budget = Math.max(0, Number(el.value) || 0);
+          else rule[field] = Math.max(1, parseInt(el.value, 10) || 1);
+          state.draftBudgets = [];
+          saveLocalAndScheduleGist();
+          refreshAll();
+        });
+      });
+
+      list.querySelectorAll('[data-pp-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-pp-del');
+          state.prepayPlan = state.prepayPlan.filter(r => r.id !== id);
+          state.draftBudgets = [];
+          saveLocalAndScheduleGist();
+          refreshAll();
+          showToast('Правило бюджета удалено');
+        });
+      });
+
+      document.getElementById('planNextMonthVal').textContent = fmtMoney(model.nextPlannedPrepay);
+    }
+
+    function renderTermsForm() {
+      document.getElementById('termPrincipal').value = state.terms.initialPrincipal || '';
+      document.getElementById('termMonths').value = state.terms.totalMonths || '';
+      document.getElementById('termStartDate').value = state.terms.startDate || '';
+      document.getElementById('termCurrency').value = state.terms.currency || 'BYN';
+      document.getElementById('opCurrencyLabel').textContent = state.terms.currency || 'BYN';
+      updatePayTypeButtons();
+
+      const list = document.getElementById('ratePeriodsList');
+      list.innerHTML = '';
+
+      if (state.terms.ratePeriods.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Добавьте хотя бы один период со ставкой.</p>';
+        return;
+      }
+
+      state.terms.ratePeriods.forEach((p, idx) => {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl bg-slate-900/85 border border-slate-800 p-3 space-y-2';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <input type="text" value="${escapeHtml(p.label || `Период ${idx + 1}`)}" data-rp-field="label" data-rp-id="${p.id}" class="bg-transparent text-xs font-semibold text-slate-200 focus:outline-none flex-1 min-w-0" />
+            <button type="button" data-rp-del="${p.id}" class="text-xs text-rose-400 hover:text-rose-300 px-1.5">✕</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[10px] text-slate-400">С мес.</label>
+              <input type="number" min="1" max="${Math.max(1, state.terms.totalMonths || 600)}" value="${p.fromMonth}" data-rp-field="fromMonth" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400">По мес.</label>
+              <input type="number" min="1" max="${Math.max(1, state.terms.totalMonths || 600)}" value="${p.toMonth}" data-rp-field="toMonth" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400">Ставка %</label>
+              <input type="number" min="0" step="0.05" value="${p.rate}" data-rp-field="rate" data-rp-id="${p.id}" class="w-full rounded-lg bg-slate-950 border border-slate-800 px-2 py-1.5 text-xs tabular-nums text-amber-300 font-semibold" />
+            </div>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-0.5">
+            <input type="checkbox" ${p.payPrincipal ? 'checked' : ''} data-rp-field="payPrincipal" data-rp-id="${p.id}" class="rounded accent-blue-500" />
+            <span>С оплатой основного долга (снимите для грейс / только %)</span>
+          </label>
+        `;
+        list.appendChild(card);
+      });
+
+      list.querySelectorAll('[data-rp-field]').forEach((el) => {
+        el.addEventListener('change', () => {
+          const id = el.getAttribute('data-rp-id');
+          const field = el.getAttribute('data-rp-field');
+          const period = state.terms.ratePeriods.find(r => r.id === id);
+          if (!period) return;
+          if (field === 'payPrincipal') period.payPrincipal = el.checked;
+          else if (field === 'label') period.label = el.value;
+          else if (field === 'rate') period.rate = Math.max(0, Number(el.value) || 0);
+          else period[field] = Math.max(1, parseInt(el.value, 10) || 1);
+        });
+      });
+
+      list.querySelectorAll('[data-rp-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          readTermsFromFormIntoState();
+          const id = btn.getAttribute('data-rp-del');
+          state.terms.ratePeriods = state.terms.ratePeriods.filter(r => r.id !== id);
+          renderTermsForm();
+        });
+      });
+    }
+
+    function renderHistory(sortedOps) {
+      const q = (document.getElementById('historySearch').value || '').trim().toLowerCase();
+      const filter = document.getElementById('historyFilter').value;
+
+      const displayOps = [...sortedOps];
+      if (state.terms.startDate) {
+        displayOps.push({
+          id: '__dynamic_issue__',
+          date: state.terms.startDate,
+          type: 'info',
+          prepay: 0,
+          interest: 0,
+          comment: `Выдача кредита (${fmtMoney(state.terms.initialPrincipal)})`,
+          isDynamic: true
+        });
+      }
+      displayOps.sort((a, b) => a.date.localeCompare(b.date));
+
+      const filtered = displayOps.filter((op) => {
+        if (filter === 'prepay' && !(op.prepay > 0)) return false;
+        if (filter === 'interest' && !(op.interest > 0)) return false;
+        if (!q) return true;
+        return (
+          op.date.toLowerCase().includes(q) ||
+          (op.comment || '').toLowerCase().includes(q) ||
+          (op.prepay > 0 ? 'досроч' : (op.interest > 0 ? 'процент' : 'выдач')).includes(q)
+        );
+      });
+
+      document.getElementById('historyCount').textContent = `Операций: ${sortedOps.length}`;
+      const list = document.getElementById('historyList');
+      list.innerHTML = '';
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">История пуста. Добавьте платёж или укажите дату выдачи в «Условиях».</p>';
+        return;
+      }
+
+      [...filtered].reverse().forEach((op) => {
+        const isPrepay = (op.prepay || 0) > 0;
+        const isInterest = (op.interest || 0) > 0;
+        const amountText = isPrepay ? `-${fmtMoney(op.prepay)}` : isInterest ? fmtMoney(op.interest) : fmtMoney(0);
+        const amountColor = isPrepay ? 'text-emerald-400' : isInterest ? 'text-amber-300' : 'text-slate-400';
+        const badgeText = isPrepay ? 'Досрочное' : isInterest ? 'Проценты' : 'Выдача';
+
+        const card = document.createElement('div');
+        card.className = 'glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3';
+        card.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold tabular-nums text-slate-200">${escapeHtml(op.date)}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">${badgeText}</span>
+            </div>
+            <p class="text-xs text-slate-400 truncate mt-1">${escapeHtml(op.comment || 'Без комментария')}</p>
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <span class="text-sm font-bold tabular-nums ${amountColor}">${amountText}</span>
+            ${!op.isDynamic ? `
+              <button type="button" data-del-id="${op.id}" data-del-date="${escapeHtml(op.date)}" data-del-amt="${amountText}" aria-label="Удалить" class="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs flex items-center justify-center transition">
+                ✕
+              </button>
+            ` : ''}
+          </div>
+        `;
+        list.appendChild(card);
+      });
+
+      list.querySelectorAll('[data-del-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.pendingDeleteId = btn.getAttribute('data-del-id');
+          const d = btn.getAttribute('data-del-date');
+          const amt = btn.getAttribute('data-del-amt');
+          document.getElementById('confirmDeleteDetails').textContent = `Дата: ${d} · Сумма: ${amt}. Действие пересчитает график.`;
+          document.getElementById('confirmDeleteModal').classList.remove('hidden');
+        });
+      });
+    }
+
+    function refreshAll() {
+      const model = buildSchedule(null);
+
+      document.getElementById('headerMeta').textContent = `${state.terms.currency || 'BYN'} · База 30/360`;
+      document.getElementById('kpiPrincipal').textContent = fmtMoney(model.currentPrincipal);
+      document.getElementById('kpiPhaseBadge').textContent = state.terms.ratePeriods.length > 0
+        ? `${model.activePeriod.label} ${Number(model.activePeriod.rate).toFixed(2)}%`
+        : 'Нет условий';
+      document.getElementById('kpiProgressLabel').textContent = `Погашено от ${fmtMoney(state.terms.initialPrincipal, false)}`;
+      document.getElementById('kpiProgressPct').textContent = `${model.progressPct.toFixed(1)}%`;
+      document.getElementById('kpiProgressBar').style.width = `${model.progressPct}%`;
+      document.getElementById('kpiPrepaid').textContent = fmtMoney(model.totalPrepaid);
+      document.getElementById('kpiPaidInterest').textContent = fmtMoney(model.totalPaidInterest);
+
+      const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
       const actualModel = buildSchedule(new Array(totalMonths).fill(0));
       const currentMonthIdx = model.currentMonthIdx || 1;
 
-      const interestOpsCount = model.sortedOps.filter(o => (Number(o.interest) || 0) > 0).length;
-      const paidMonthsCount = totalMonths > 0 ? Math.min(totalMonths, interestOpsCount) : 0;
-      const lastPaidMonth = paidMonthsCount;
-      const nextUnpaidMonth = totalMonths > 0
-        ? Math.min(totalMonths, Math.max(1, paidMonthsCount + 1))
-        : 1;
-
-      const isCurrentPeriodPaid = totalMonths > 0 && lastPaidMonth >= currentMonthIdx;
+      const closedInterestPeriodsCount = (model.sortedOps || []).filter(o => (Number(o.interest) || 0) > 0).length;
       const displayMonthIdx = totalMonths > 0
-        ? (isCurrentPeriodPaid ? Math.min(totalMonths, currentMonthIdx + 1) : nextUnpaidMonth)
+        ? Math.min(totalMonths, Math.max(1, Math.max(currentMonthIdx, closedInterestPeriodsCount + 1)))
         : 1;
 
-      // Прогноз процентов всегда считаем по 30/360 от фактического остатка долга (банковские оплаты уже учтены в истории)
-      const displayInterest = totalMonths > 0
-        ? calculateMonthInterest(model.currentPrincipal, displayMonthIdx, state.terms.startDate)
-        : 0;
-
+      const isCurrentMonthInterestPaid = closedInterestPeriodsCount >= currentMonthIdx && currentMonthIdx > 0;
+      const displayInterest = calculateMonthInterest(model.currentPrincipal, displayMonthIdx, state.terms.startDate);
       const displayMandatory = actualModel.mandatoryPayByMonth[displayMonthIdx] || actualModel.nextMandatory;
       const displayPeriod = getRatePeriodForMonth(displayMonthIdx);
-      const canSwitch = isCurrentPeriodPaid && currentMonthIdx < totalMonths;
+      const canSwitch = isCurrentMonthInterestPaid && currentMonthIdx < totalMonths;
 
       document.getElementById('nextDueDate').textContent = state.terms.totalMonths > 0
         ? `мес. ${displayMonthIdx} (${getMonthDateLabel(displayMonthIdx)})`
@@ -1415,8 +2839,8 @@
       document.getElementById('paymentTypeLabel').textContent = state.terms.paymentType === 'diff' ? 'Дифференциал' : 'Аннуитет';
       document.getElementById('nextInterestNote').textContent = state.terms.totalMonths > 0
         ? (canSwitch
-            ? `Оплачено периодов: ${paidMonthsCount}. Показан прогноз 30/360 от остатка долга для мес. ${displayMonthIdx}.`
-            : `Прогноз 30/360 от фактического остатка долга для мес. ${displayMonthIdx} (оплачено периодов: ${paidMonthsCount}).`)
+            ? `Проценты за текущий мес. (${currentMonthIdx}) оплачены. Отображается расчёт для следующего мес. ${displayMonthIdx}.`
+            : `Расчёт по базе 30/360 от даты выдачи (мес. ${displayMonthIdx}) с учётом фактических операций.`)
         : 'Заполните параметры во вкладке «Условия», чтобы рассчитать график от 1-го месяца.';
 
       const closeLabel = model.closeMonth
