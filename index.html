@@ -91,10 +91,113 @@
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
     /* Эквалайзер: колонки, SVG-линии и точки-ползунки */
+    #btnToggleEqualizer {
+      scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 12px);
+    }
+
+    /* Светлая тема (при отключении .dark на <html>) */
+    html:not(.dark) body {
+      background-color: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+    html:not(.dark) .glass-card {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.98) 100%) !important;
+      border-color: rgba(15, 23, 42, 0.1) !important;
+      box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.12) !important;
+    }
+    html:not(.dark) .nav-blur {
+      background: rgba(248, 250, 252, 0.92) !important;
+      border-top-color: rgba(15, 23, 42, 0.1) !important;
+    }
+    html:not(.dark) .eq-track {
+      background-color: rgba(241, 245, 249, 0.95) !important;
+      border-color: rgba(15, 23, 42, 0.12) !important;
+      background-image: repeating-linear-gradient(
+        to top,
+        rgba(15, 23, 42, 0.08) 0px,
+        rgba(15, 23, 42, 0.08) 1px,
+        transparent 1px,
+        transparent 44px
+      ) !important;
+    }
+    html:not(.dark) .bg-card,
+    html:not(.dark) .bg-slate-900,
+    html:not(.dark) .bg-slate-900\/90,
+    html:not(.dark) .bg-slate-900\/85,
+    html:not(.dark) .bg-slate-900\/80,
+    html:not(.dark) .bg-slate-950,
+    html:not(.dark) .bg-slate-950\/70 {
+      background-color: #ffffff !important;
+    }
+    html:not(.dark) .bg-slate-800 {
+      background-color: #e2e8f0 !important;
+    }
+    html:not(.dark) .border-slate-800,
+    html:not(.dark) .border-slate-800\/80,
+    html:not(.dark) .border-slate-700,
+    html:not(.dark) .border-slate-700\/80,
+    html:not(.dark) .border-slate-700\/70 {
+      border-color: rgba(15, 23, 42, 0.12) !important;
+    }
+    html:not(.dark) .text-white,
+    html:not(.dark) .text-slate-50,
+    html:not(.dark) .text-slate-200 {
+      color: #0f172a !important;
+    }
+    /* Сохраняем белый текст на ярких/тёмных цветных кнопках и бейджах */
+    html:not(.dark) .bg-blue-600,
+    html:not(.dark) .bg-purple-600,
+    html:not(.dark) .bg-emerald-600,
+    html:not(.dark) .bg-emerald-600\/95,
+    html:not(.dark) .bg-rose-600,
+    html:not(.dark) .bg-rose-600\/90,
+    html:not(.dark) .bg-rose-600\/95,
+    html:not(.dark) .bg-indigo-600,
+    html:not(.dark) .bg-indigo-600\/90,
+    html:not(.dark) [class*="from-blue-600"] {
+      color: #ffffff !important;
+    }
+    html:not(.dark) .bg-blue-600 *,
+    html:not(.dark) .bg-purple-600 *,
+    html:not(.dark) .bg-emerald-600 *,
+    html:not(.dark) .bg-rose-600 *,
+    html:not(.dark) .bg-indigo-600 *,
+    html:not(.dark) [class*="from-blue-600"] * {
+      color: #ffffff !important;
+    }
+    html:not(.dark) .text-slate-300 {
+      color: #334155 !important;
+    }
+    html:not(.dark) .text-slate-400,
+    html:not(.dark) .eq-month-lbl {
+      color: #475569 !important;
+    }
+    /* Контрастные акценты для светлой темы */
+    html:not(.dark) .text-purple-200,
+    html:not(.dark) .text-purple-300 {
+      color: #6b21a8 !important;
+    }
+    html:not(.dark) .text-blue-200,
+    html:not(.dark) .text-blue-300 {
+      color: #1d4ed8 !important;
+    }
+    html:not(.dark) .text-emerald-300,
+    html:not(.dark) .text-emerald-400 {
+      color: #047857 !important;
+    }
+    html:not(.dark) .text-amber-300,
+    html:not(.dark) .text-amber-300\/90 {
+      color: #b45309 !important;
+    }
+    html:not(.dark) .text-rose-400 {
+      color: #be123c !important;
+    }
+
     .eq-scroll {
       overflow-x: auto;
+      overflow-y: hidden;
       -webkit-overflow-scrolling: touch;
-      touch-action: pan-x pan-y;
+      touch-action: pan-x;
       overscroll-behavior: contain;
       -webkit-user-select: none;
       user-select: none;
@@ -136,7 +239,7 @@
     }
     .eq-col {
       position: relative;
-      flex: 0 0 46px;
+      flex: 0 0 var(--eq-col-w, 46px);
       height: 100%;
       display: flex;
       flex-direction: column;
@@ -207,6 +310,11 @@
       padding: 0 3px;
       white-space: nowrap;
       z-index: 6;
+    }
+    #eqMonthList input[type="range"] {
+      touch-action: pan-x;
+      -webkit-user-select: none;
+      user-select: none;
     }
   </style>
 </head>
@@ -382,25 +490,32 @@
         <div id="equalizerPanel" class="hidden rounded-2xl bg-slate-950/70 border border-purple-500/25 p-3.5 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0 flex-1">
-              <p class="text-xs font-bold text-purple-200 whitespace-nowrap">Черновик бюджета (Hold &amp; Drag)</p>
-              <p class="text-[10px] text-slate-400">Удерживай точку ~140 мс и тяни вверх/вниз (вниз до упора = 0 досрочки)</p>
+              <p class="text-xs font-bold text-purple-200 whitespace-nowrap">Черновик бюджета</p>
+              <p class="text-[10px] text-slate-400">Настройка бюджета по месяцам с помощью ползунков и кнопок</p>
             </div>
-            <span id="eqLiveReadout" class="whitespace-nowrap shrink-0 tabular-nums min-w-[155px] text-center rounded-lg px-2 py-1 text-[11px] font-bold bg-slate-900 text-amber-300 border border-slate-700">
-              Мес. —: —
-            </span>
           </div>
 
           <div class="flex items-center justify-between gap-2">
             <div class="inline-flex rounded-xl bg-slate-900/90 p-0.5 border border-slate-800">
               <button type="button" data-eq-range="12" class="eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition">12м</button>
               <button type="button" data-eq-range="24" class="eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition">24м</button>
+              <button type="button" data-eq-range="60" class="eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition">60м</button>
               <button type="button" data-eq-range="all" class="eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-purple-600 text-white transition">Весь</button>
             </div>
             <span id="eqCapNote" class="text-[10px] text-slate-400 tabular-nums"></span>
           </div>
 
-          <div class="eq-scroll no-scrollbar">
-            <div id="eqTrack" class="eq-track"></div>
+          <!-- Компактный переключатель режимов: По месяцам / По периодам -->
+          <div class="flex items-center gap-2">
+            <div class="inline-flex rounded-xl bg-slate-900/90 p-0.5 border border-slate-800 w-full">
+              <button type="button" data-eq-mode="months" class="eq-mode-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition bg-purple-600 text-white">По месяцам</button>
+              <button type="button" data-eq-mode="periods" class="eq-mode-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition text-slate-400">По периодам</button>
+            </div>
+          </div>
+
+          <!-- Закреплённый мини-график сверху (~160px, только отображение, без touch-перетаскивания) -->
+          <div class="eq-scroll no-scrollbar pointer-events-none select-none">
+            <div id="eqTrack" class="eq-track" style="height: 160px;"></div>
           </div>
 
           <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-slate-300">
@@ -410,6 +525,9 @@
             <span class="inline-flex items-center gap-1"><span class="h-0.5 w-3 bg-red-500"></span> Остаток</span>
             <span class="inline-flex items-center gap-1"><span class="h-0.5 w-3 bg-amber-400"></span> Проценты</span>
           </div>
+
+          <!-- Удобный список слайдеров по месяцам под графиком -->
+          <div id="eqMonthList" class="space-y-2.5 max-h-72 overflow-y-auto no-scrollbar pr-1"></div>
 
           <!-- Панель сравнения: Черновик vs Текущий план -->
           <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2">
@@ -457,6 +575,49 @@
           <span class="text-slate-400">Всего сэкономлено процентов (по факту)</span>
           <span id="impactTotalSavedInt" class="font-bold tabular-nums text-emerald-400 shrink-0">—</span>
         </div>
+      </section>
+
+      <!-- Калькулятор «Что если» (разовая досрочка) -->
+      <section class="glass-card rounded-3xl p-5 space-y-3">
+        <div>
+          <h2 class="text-base font-bold">Калькулятор «Что если»</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Оценка экономии при разовом досрочном взносе без изменения рабочего плана</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="whatIfAmount" class="block text-[11px] text-slate-400 mb-1">Разовый взнос</label>
+            <input id="whatIfAmount" type="number" min="0" step="100" value="5000" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm font-semibold tabular-nums text-white focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label for="whatIfMonth" class="block text-[11px] text-slate-400 mb-1">В месяце</label>
+            <input id="whatIfMonth" type="number" min="1" max="600" value="2" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm font-semibold tabular-nums text-white focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/85 border border-slate-800 p-3 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">Экономия процентов</span>
+            <span id="whatIfSavedInt" class="font-bold tabular-nums text-emerald-400">—</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">Сокращение срока</span>
+            <span id="whatIfSavedMonths" class="font-bold tabular-nums text-blue-300">—</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Сохранённые сценарии бюджета -->
+      <section class="glass-card rounded-3xl p-5 space-y-3">
+        <div>
+          <h2 class="text-base font-bold">Сохранённые сценарии</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Сравнивайте варианты плана бюджета без риска потерять текущий</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="scenarioNameInput" type="text" placeholder="Название (напр. Премия)" class="flex-1 min-w-0 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+          <button id="btnSaveScenario" type="button" class="rounded-xl px-3.5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition shrink-0">
+            Сохранить
+          </button>
+        </div>
+        <div id="scenariosList" class="space-y-2"></div>
       </section>
 
       <!-- Сравнение сценариев -->
@@ -723,6 +884,22 @@
             Загрузить из Gist
           </button>
         </div>
+        <label class="inline-flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer pt-1">
+          <input id="gistAutoSyncToggle" type="checkbox" class="rounded accent-blue-500" checked />
+          <span>Автосинхронизация (debounce 1.8 сек)</span>
+        </label>
+      </div>
+
+      <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-200">Тема оформления</span>
+          <span id="themeCurrentLabel" class="text-[10px] text-slate-400">Система</span>
+        </div>
+        <div class="inline-flex rounded-xl bg-slate-900/90 p-0.5 border border-slate-800 w-full">
+          <button type="button" data-theme-pref="system" class="theme-pref-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition">Система</button>
+          <button type="button" data-theme-pref="light" class="theme-pref-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition">Светлая</button>
+          <button type="button" data-theme-pref="dark" class="theme-pref-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition">Тёмная</button>
+        </div>
       </div>
 
       <div class="glass-card rounded-2xl p-3.5 space-y-2">
@@ -744,8 +921,53 @@
       plan: 'credit_tracker_byn_prepay_plan_v3',
       meta: 'credit_tracker_byn_meta_v3',
       gistToken: 'credit_tracker_byn_gist_token_v1',
-      gistId: 'credit_tracker_byn_gist_id_v1'
+      gistId: 'credit_tracker_byn_gist_id_v1',
+      themePref: 'credit_tracker_byn_theme_pref_v1',
+      scenarios: 'credit_tracker_byn_scenarios_v1',
+      gistAutoPaused: 'credit_tracker_byn_gist_paused_v1',
+      gistRemoteUpdatedAt: 'credit_tracker_byn_gist_remote_updated_v1'
     };
+
+    const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    function getThemePref() {
+      const saved = localStorage.getItem(STORAGE_KEYS.themePref);
+      return (saved === 'light' || saved === 'dark' || saved === 'system') ? saved : 'system';
+    }
+
+    function applyTheme(pref = getThemePref()) {
+      const useDark = pref === 'dark' || (pref === 'system' && systemThemeQuery.matches);
+      document.documentElement.classList.toggle('dark', useDark);
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', useDark ? '#090d16' : '#f1f5f9');
+
+      const lbl = document.getElementById('themeCurrentLabel');
+      if (lbl) {
+        lbl.textContent = pref === 'system'
+          ? `Система (${useDark ? 'тёмная' : 'светлая'})`
+          : (pref === 'dark' ? 'Тёмная' : 'Светлая');
+      }
+
+      document.querySelectorAll('.theme-pref-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-theme-pref') === pref;
+        btn.className = active
+          ? 'theme-pref-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition bg-blue-600 text-white'
+          : 'theme-pref-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition text-slate-400 hover:text-slate-200';
+      });
+
+      if (typeof state !== 'undefined' && state.chart) {
+        try {
+          const model = buildSchedule(null);
+          renderMainChart(model);
+        } catch (_) {}
+      }
+    }
+
+    systemThemeQuery.addEventListener('change', () => {
+      if (getThemePref() === 'system') {
+        applyTheme('system');
+      }
+    });
     const GIST_FILENAME = 'credit-tracker-backup.json';
 
     function createEmptyTerms() {
@@ -767,11 +989,19 @@
       activeTab: 'home',
       chartRange: '60',
       eqRange: 'all',
+      eqPeriodFrom: 1,
+      eqPeriodTo: 1,
+      eqPeriodAmount: 0,
+      eqPeriodRafPending: false,
       chart: null,
       pendingDeleteId: null,
       gistTimer: null,
       eqOpen: false,
-      draftBudgets: []
+      draftBudgets: [],
+      eqMode: 'periods',
+      eqPeriods: [],
+      activeDragMonth: null,
+      eqRafPending: false
     };
 
     function fmtMoney(val, withCurrency = true) {
@@ -913,11 +1143,12 @@
 
     function buildBackupPayload() {
       return {
-        version: 3,
+        version: 4,
         updatedAt: state.updatedAt || new Date().toISOString(),
         terms: state.terms,
         operations: state.ops,
-        prepayPlan: state.prepayPlan
+        prepayPlan: state.prepayPlan,
+        scenarios: getSavedScenarios()
       };
     }
 
@@ -937,7 +1168,13 @@
     function scheduleAutoGistPush() {
       const token = (localStorage.getItem(STORAGE_KEYS.gistToken) || '').trim();
       const gistId = (localStorage.getItem(STORAGE_KEYS.gistId) || '').trim();
-      if (!token || !gistId) return;
+      const paused = localStorage.getItem(STORAGE_KEYS.gistAutoPaused) === '1';
+      if (!token || !gistId || paused) {
+        if (token && gistId && paused) {
+          setCloudStatus('local', 'GitHub Gist · На паузе', 'Автосохранение отключено вручную');
+        }
+        return;
+      }
       setCloudStatus('syncing', 'GitHub Gist · Сохранение...', 'Автосохранение через 1.8 сек');
       clearTimeout(state.gistTimer);
       state.gistTimer = setTimeout(() => saveToGist(true), 1800);
@@ -995,7 +1232,8 @@
       let periodEndDay = 30;
 
       if (m === 1) {
-        periodStartDay = effectiveSd + 1;
+        const firstDays = (effectiveSd === 1) ? 30 : Math.max(1, 30 - Math.min(30, effectiveSd) - 1);
+        periodStartDay = 30 - firstDays + 1;
         periodEndDay = 30;
       }
 
@@ -1070,7 +1308,7 @@
 
       // If intervals is empty (e.g. periodStartDay > periodEndDay)
       if (intervals.length === 0 && m === 1) {
-        const days = Math.max(1, 30 - Math.min(30, sd));
+        const days = (sd === 1) ? 30 : Math.max(1, 30 - Math.min(30, sd) - 1);
         const periodCurr = getRatePeriodForMonth(m);
         const rateCurr = (Number(periodCurr.rate) || 0) / 100;
         return bal * rateCurr * (days / 360);
@@ -1103,7 +1341,9 @@
       const [sy, sm] = state.terms.startDate.split('-').map(Number);
       if (!sy || !sm) return `Мес. ${monthIdx}`;
       const d = new Date(sy, sm - 1 + (monthIdx - 1), 1);
-      return `${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yy = String(d.getFullYear()).slice(-2);
+      return `${mm}.${yy}`;
     }
 
     function pmt(monthlyRate, nper, pv) {
@@ -1214,6 +1454,30 @@
       const currentPrincipal = Math.max(0, initialPrincipal - totalPrepaid);
       const progressPct = initialPrincipal > 0 ? Math.min(100, (totalPrepaid / initialPrincipal) * 100) : 0;
 
+      // Preliminary pass to get planned interest per month (plannedInterestByMonth)
+      const plannedInterestByMonth = {};
+      if (state.terms.startDate && totalMonths > 0) {
+        let tempBal = initialPrincipal;
+        for (let m = 1; m <= totalMonths; m++) {
+          const period = getRatePeriodForMonth(m);
+          const rate = (Number(period.rate) || 0) / 100;
+          const remN = Math.max(1, totalMonths - m + 1);
+          if (tempBal > 0) {
+            const iVal = calculateMonthInterest(tempBal, m, state.terms.startDate);
+            plannedInterestByMonth[m] = iVal;
+            if (period.payPrincipal) {
+              const payBase = state.terms.paymentType === 'diff'
+                ? (tempBal / remN) + iVal
+                : pmt(rate / 12, remN, tempBal);
+              const princBase = Math.min(tempBal, Math.max(0, payBase - iVal));
+              tempBal = Math.max(0, tempBal - princBase);
+            }
+          } else {
+            plannedInterestByMonth[m] = 0;
+          }
+        }
+      }
+
       const actualTotalByMonth = {};
       const actualPrepayByMonth = {};
       const actualInterestByMonth = {};
@@ -1223,17 +1487,35 @@
           const prepay = Number(op.prepay) || 0;
           const interest = Number(op.interest) || 0;
           if (prepay <= 0 && interest <= 0) continue;
-          let m = getMonthIndexFromDate(op.date, state.terms.startDate);
-          if (interest > 0 && op.date) {
-            const day = parseInt(op.date.split('-')[2], 10) || 1;
-            if (day <= 10) {
-              m = Math.max(1, m - 1);
-            }
+          
+          let mPrepay = getMonthIndexFromDate(op.date, state.terms.startDate);
+          if (prepay > 0) {
+            actualTotalByMonth[mPrepay] = (actualTotalByMonth[mPrepay] || 0) + prepay;
+            actualPrepayByMonth[mPrepay] = (actualPrepayByMonth[mPrepay] || 0) + prepay;
+            if (mPrepay > lastActualMonth) lastActualMonth = mPrepay;
           }
-          actualTotalByMonth[m] = (actualTotalByMonth[m] || 0) + prepay + interest;
-          actualPrepayByMonth[m] = (actualPrepayByMonth[m] || 0) + prepay;
-          actualInterestByMonth[m] = (actualInterestByMonth[m] || 0) + interest;
-          if (m > lastActualMonth) lastActualMonth = m;
+
+          if (interest > 0) {
+            const opMonth = getMonthIndexFromDate(op.date, state.terms.startDate);
+            let targetM = 0;
+            if (totalMonths > 0) {
+              for (let m = 1; m <= totalMonths; m++) {
+                const planI = plannedInterestByMonth[m] || 0;
+                const paidI = actualInterestByMonth[m] || 0;
+                if (planI > 0 && paidI < planI - 1) {
+                  targetM = m;
+                  break;
+                }
+              }
+            }
+            if (targetM === 0) {
+              targetM = Math.max(1, opMonth);
+            }
+
+            actualTotalByMonth[targetM] = (actualTotalByMonth[targetM] || 0) + interest;
+            actualInterestByMonth[targetM] = (actualInterestByMonth[targetM] || 0) + interest;
+            if (targetM > lastActualMonth) lastActualMonth = targetM;
+          }
         }
       }
 
@@ -1707,11 +1989,11 @@
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: '#0f172a',
-              borderColor: 'rgba(148,163,184,0.25)',
+              backgroundColor: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
+              borderColor: document.documentElement.classList.contains('dark') ? 'rgba(148,163,184,0.25)' : 'rgba(15,23,42,0.14)',
               borderWidth: 1,
-              titleColor: '#f8fafc',
-              bodyColor: '#cbd5e1',
+              titleColor: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a',
+              bodyColor: document.documentElement.classList.contains('dark') ? '#cbd5e1' : '#334155',
               callbacks: {
                 title: (items) => {
                   const m = parseInt(items[0]?.label, 10) || 1;
@@ -1732,15 +2014,15 @@
             x: {
               stacked: true,
               grid: { display: false },
-              ticks: { color: '#94a3b8', font: { size: 10 }, maxTicksLimit: 12 }
+              ticks: { color: document.documentElement.classList.contains('dark') ? '#94a3b8' : '#475569', font: { size: 10 }, maxTicksLimit: 12 }
             },
             y: {
               stacked: true,
               min: 0,
               max: yCap,
-              grid: { color: 'rgba(148, 163, 184, 0.1)' },
+              grid: { color: document.documentElement.classList.contains('dark') ? 'rgba(148, 163, 184, 0.1)' : 'rgba(15, 23, 42, 0.08)' },
               ticks: {
-                color: '#94a3b8',
+                color: document.documentElement.classList.contains('dark') ? '#94a3b8' : '#475569',
                 font: { size: 10 },
                 callback: (v) => formatShortK(v)
               }
@@ -1756,8 +2038,170 @@
       });
     }
 
+    function syncPeriodsToDraft(totalMonths, currentMonthIdx) {
+      state.draftBudgets = planToMonthlyBudgets(totalMonths, state.prepayPlan);
+      if (!state.eqPeriods || state.eqPeriods.length === 0) return;
+      state.eqPeriods.forEach(p => {
+        const f = Math.max(1, Number(p.from) || 1);
+        const t = Math.min(totalMonths, Math.max(f, Number(p.to) || f));
+        const amt = Math.max(0, Number(p.amount) || 0);
+        for (let m = f; m <= t; m++) {
+          if (m >= currentMonthIdx) {
+            state.draftBudgets[m - 1] = amt;
+          }
+        }
+      });
+    }
+
+    function renderEqualizerPeriodsCard(monthListEl, currentMonthIdx, totalMonths) {
+      if (!state.eqPeriods || state.eqPeriods.length === 0) {
+        const fromM = Math.max(1, currentMonthIdx);
+        const toM = Math.min(totalMonths, fromM + 11);
+        const defaultAmt = state.draftBudgets[fromM - 1] || 0;
+        state.eqPeriods = [{ id: `p-${Date.now()}`, from: fromM, to: toM, amount: defaultAmt }];
+      }
+      state.eqPeriods.forEach(p => {
+        const f = Math.max(1, Number(p.from) || 1);
+        const t = Math.min(totalMonths, Math.max(f, Number(p.to) || f));
+        const amt = Math.max(0, Number(p.amount) || 0);
+        for (let m = f; m <= t; m++) {
+          if (m >= currentMonthIdx) state.draftBudgets[m - 1] = amt;
+        }
+      });
+      monthListEl.innerHTML = '';
+      const container = document.createElement('div');
+      container.className = 'space-y-3';
+      state.eqPeriods.forEach((period, idx) => {
+        const fromM = Math.max(1, Number(period.from) || currentMonthIdx);
+        const toM = Math.min(totalMonths, Math.max(fromM, Number(period.to) || totalMonths));
+        const curAmt = Math.max(0, Number(period.amount) || 0);
+        let optionsFrom = '', optionsTo = '';
+        for (let m = 1; m <= totalMonths; m++) {
+          const disabled = m < currentMonthIdx ? 'disabled class="text-slate-600"' : '';
+          optionsFrom += `<option value="${m}" ${m === fromM ? 'selected' : ''} ${disabled}>Мес. ${m} (${getMonthDateLabel(m)})</option>`;
+          optionsTo += `<option value="${m}" ${m === toM ? 'selected' : ''} ${m < fromM ? 'disabled class="text-slate-600"' : ''}>Мес. ${m} (${getMonthDateLabel(m)})</option>`;
+        }
+        const card = document.createElement('div');
+        card.className = 'glass-card rounded-2xl p-3.5 space-y-3 bg-slate-900/90 border border-slate-800 relative';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-purple-300">Период #${idx + 1}</span>
+            ${state.eqPeriods.length > 1 ? `<button type="button" data-del-period="${period.id}" class="w-7 h-7 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs flex items-center justify-center transition" aria-label="Удалить период">✕</button>` : ''}
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">С мес.</label>
+              <select data-period-from="${idx}" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-semibold text-white focus:outline-none focus:border-purple-500">${optionsFrom}</select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">По мес.</label>
+              <select data-period-to="${idx}" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-semibold text-white focus:outline-none focus:border-purple-500">${optionsTo}</select>
+            </div>
+          </div>
+          <div class="space-y-1.5 pt-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-300 font-medium">Сумма на диапазон</span>
+              <span id="eqPeriodAmtVal-${idx}" class="font-bold tabular-nums text-purple-300">${fmtMoney(curAmt)}/мес</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <input data-period-slider="${idx}" type="range" min="0" max="30000" step="100" value="${curAmt}" ontouchstart="event.stopPropagation()" ontouchmove="event.stopPropagation()" class="w-full accent-purple-500 bg-slate-950 h-2 rounded-lg appearance-none cursor-pointer" />
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-period-adjust="${idx}" data-period-delta="-500" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">-500</button>
+                <button type="button" data-period-adjust="${idx}" data-period-delta="500" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">+500</button>
+              </div>
+            </div>
+          </div>`;
+        container.appendChild(card);
+      });
+      const addBtnContainer = document.createElement('div');
+      addBtnContainer.innerHTML = `<button type="button" id="btnAddPeriod" class="w-full rounded-xl py-2.5 px-4 text-xs font-bold bg-purple-600/20 hover:bg-purple-600/30 text-purple-200 border border-purple-400/35 transition flex items-center justify-center gap-2"><span>+ Добавить период</span></button>`;
+      container.appendChild(addBtnContainer);
+      monthListEl.appendChild(container);
+
+    container.querySelectorAll('[data-period-from]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.getAttribute('data-period-from'));
+        let f = Number(sel.value);
+        let t = Number(container.querySelector(`[data-period-to="${idx}"]`).value);
+        if (f > t) t = f;
+        state.eqPeriods[idx].from = f;
+        state.eqPeriods[idx].to = t;
+        renderEqualizer();
+      });
+    });
+    container.querySelectorAll('[data-period-to]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.getAttribute('data-period-to'));
+        let f = Number(container.querySelector(`[data-period-from="${idx}"]`).value);
+        let t = Number(sel.value);
+        if (t < f) f = t;
+        state.eqPeriods[idx].from = f;
+        state.eqPeriods[idx].to = t;
+        renderEqualizer();
+      });
+    });
+    container.querySelectorAll('[data-del-period]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-del-period');
+        state.eqPeriods = state.eqPeriods.filter(p => p.id !== id);
+        renderEqualizer();
+      });
+    });
+    const applyPeriodValueOptimized = (idx, val) => {
+      const clamped = Math.min(30000, Math.max(0, val));
+      state.eqPeriods[idx].amount = clamped;
+      const f = state.eqPeriods[idx].from;
+      const t = state.eqPeriods[idx].to;
+      for (let m = Math.max(1, currentMonthIdx); m <= totalMonths; m++) {
+        if (m >= f && m <= t) state.draftBudgets[m - 1] = clamped;
+      }
+      const valEl = document.getElementById(`eqPeriodAmtVal-${idx}`);
+      if (valEl) valEl.textContent = `${fmtMoney(clamped)}/мес`;
+      if (!state.eqPeriodRafPending) {
+        state.eqPeriodRafPending = true;
+        requestAnimationFrame(() => {
+          state.eqPeriodRafPending = false;
+          renderEqualizer(true);
+        });
+      }
+    };
+    container.querySelectorAll('[data-period-slider]').forEach((slider) => {
+      const idx = Number(slider.getAttribute('data-period-slider'));
+      slider.addEventListener('input', (e) => {
+        applyPeriodValueOptimized(idx, Number(e.target.value));
+      });
+    });
+    container.querySelectorAll('[data-period-adjust]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-period-adjust'));
+        const delta = Number(btn.getAttribute('data-period-delta'));
+        const currentVal = state.eqPeriods[idx].amount || 0;
+        const newVal = Math.min(30000, Math.max(0, currentVal + delta));
+        state.eqPeriods[idx].amount = newVal;
+        const slider = container.querySelector(`[data-period-slider="${idx}"]`);
+        if (slider) slider.value = newVal;
+        const valEl = document.getElementById(`eqPeriodAmtVal-${idx}`);
+        if (valEl) valEl.textContent = `${fmtMoney(newVal)}/мес`;
+        renderEqualizer();
+      });
+    });
+    const addBtn = container.querySelector('#btnAddPeriod');
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        const lastPeriod = state.eqPeriods[state.eqPeriods.length - 1];
+        const nextFrom = lastPeriod ? Math.min(totalMonths, Number(lastPeriod.to) + 1) : Math.max(1, currentMonthIdx);
+        const nextTo = Math.min(totalMonths, Math.max(nextFrom, totalMonths));
+        const defaultAmt = lastPeriod ? lastPeriod.amount : (state.draftBudgets[nextFrom - 1] || 0);
+        state.eqPeriods.push({ id: `p-${Date.now()}`, from: nextFrom, to: nextTo, amount: defaultAmt });
+        renderEqualizer();
+      });
+    }
+  }
+
+
+
     /** Интерактивный эквалайзер (черновик) с корректным переключением 12м / 24м / Весь */
-    function renderEqualizer() {
+    function renderEqualizer(skipMonthList = false) {
       const panel = document.getElementById('equalizerPanel');
       const chevron = document.getElementById('eqToggleChevron');
       panel.classList.toggle('hidden', !state.eqOpen);
@@ -1797,6 +2241,7 @@
       let visibleCount = totalMonths;
       if (state.eqRange === '12') visibleCount = Math.min(12, totalMonths);
       else if (state.eqRange === '24') visibleCount = Math.min(24, totalMonths);
+      else if (state.eqRange === '60') visibleCount = Math.min(60, totalMonths);
       else if (state.eqRange === 'all') {
         visibleCount = draftModel.closeMonth ? Math.min(totalMonths, draftModel.closeMonth + 1) : totalMonths;
       }
@@ -1808,6 +2253,23 @@
           : 'eq-range-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-400 transition';
       });
 
+      document.querySelectorAll('.eq-mode-btn').forEach((b) => {
+        const active = b.getAttribute('data-eq-mode') === state.eqMode;
+        b.className = active
+          ? 'eq-mode-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition bg-purple-600 text-white'
+          : 'eq-mode-btn flex-1 py-1.5 rounded-lg text-xs font-semibold text-center transition text-slate-400 hover:text-slate-200';
+      });
+
+      if (!state.eqPeriodFrom || state.eqPeriodFrom < currentMonthIdx) {
+        state.eqPeriodFrom = Math.max(1, currentMonthIdx);
+      }
+      if (!state.eqPeriodTo || state.eqPeriodTo < state.eqPeriodFrom || state.eqPeriodTo > totalMonths) {
+        state.eqPeriodTo = Math.min(totalMonths, Math.max(state.eqPeriodFrom, currentMonthIdx + 11));
+      }
+      if (state.eqPeriodAmount === undefined || state.eqPeriodAmount === null) {
+        state.eqPeriodAmount = state.draftBudgets[state.eqPeriodFrom - 1] || 0;
+      }
+
       const baseCap = computeYCap(
         state.draftBudgets.slice(0, visibleCount),
         draftModel.mandatorySeries.slice(0, visibleCount)
@@ -1817,16 +2279,21 @@
         ...draftModel.mandatorySeries.slice(0, visibleCount),
         ...(draftModel.actualSeries || []).filter(v => v !== null && v !== undefined)
       );
-      const yCap = Math.max(baseCap, maxDraftVal * 1.15);
+      const yCap = Math.max(baseCap, maxDraftVal * 1.15, 1);
       document.getElementById('eqCapNote').textContent = `Потолок: ${formatShortK(yCap)} · ${visibleCount} мес.`;
 
       const track = document.getElementById('eqTrack');
       track.innerHTML = '';
 
-      const colWidth = 46;
-      const innerHeight = 184;
-      const svgWidth = Math.max(visibleCount * colWidth, 1);
-      track.style.width = `${svgWidth + 16}px`;
+      const scrollEl = track.parentElement;
+      const availWidth = Math.max(260, (scrollEl?.clientWidth || 340) - 16);
+
+      const colWidth = visibleCount > 0 ? (availWidth / visibleCount) : 46;
+      track.style.setProperty('--eq-col-w', `${colWidth}px`);
+
+      const innerHeight = track.clientHeight ? Math.max(90, track.clientHeight - 46) : 114;
+      const svgWidth = availWidth;
+      track.style.width = '100%';
 
       const toY = (val) => {
         const clamped = Math.max(0, Math.min(yCap, val));
@@ -1874,14 +2341,16 @@
         const isOverflow = actual !== null && actual > yCap;
         const isZeroExtra = extra <= 0.01;
 
+        const labelStep = visibleCount > 120 ? 24 : (visibleCount > 60 ? 12 : (visibleCount > 24 ? 6 : 1));
+        const showLabel = m === 1 || m === visibleCount || m % labelStep === 0;
         const col = document.createElement('div');
         col.className = 'eq-col';
+        col.style.padding = colWidth < 6 ? '0' : (colWidth < 14 ? '0 0.5px' : (colWidth < 24 ? '0 1.5px' : '0 4px'));
         col.innerHTML = `
           ${isOverflow ? `<span class="eq-cap-tag">${formatShortK(actual)}</span>` : ''}
           <div class="eq-bar-extra ${isPast ? 'opacity-50' : ''}" style="height:${extraPct}%"></div>
           <div class="eq-bar-mand ${isPast ? 'opacity-50' : ''}" style="height:${mandPct}%"></div>
-          <button type="button" class="eq-knob ${isZeroExtra ? 'zero-extra' : ''} ${isPast ? 'opacity-25 pointer-events-none cursor-default' : ''}" data-eq-idx="${i}" style="bottom:${knobPct}%" ${isPast ? 'tabindex="-1" aria-hidden="true"' : ''} aria-label="Бюджет месяца ${m}"></button>
-          <span class="eq-month-lbl ${isPast ? 'opacity-60' : ''}">${m}</span>
+          ${showLabel ? `<span class="eq-month-lbl ${isPast ? 'opacity-60' : ''}">${m}</span>` : ''}
         `;
         track.appendChild(col);
       }
@@ -1902,112 +2371,226 @@
         monthsEl.className = 'font-bold tabular-nums text-slate-200';
       }
 
-      // Предотвращаем контекстное меню на треке эквалайзера ( iOS Safari)
+      // Рендер списка слайдеров по месяцам или карточки настройки по периодам
+      if (!skipMonthList) {
+        const monthListEl = document.getElementById('eqMonthList');
+        if (monthListEl) {
+          monthListEl.style.maxHeight = '260px';
+          monthListEl.style.overflowY = 'auto';
+          monthListEl.innerHTML = '';
+
+          if (state.eqMode === 'periods') {
+            renderEqualizerPeriodsCard(monthListEl, currentMonthIdx, totalMonths);
+          } else {
+            let startM = Math.max(1, currentMonthIdx);
+            let endM = totalMonths;
+            if (state.eqRange === '12') endM = Math.min(totalMonths, Math.max(startM, 12));
+            else if (state.eqRange === '24') endM = Math.min(totalMonths, Math.max(startM, 24));
+            else if (state.eqRange === 'all') {
+              endM = draftModel.closeMonth ? Math.min(totalMonths, Math.max(startM, draftModel.closeMonth + 1)) : totalMonths;
+            }
+
+            for (let m = startM; m <= endM; m++) {
+              const i = m - 1;
+              const budgetVal = state.draftBudgets[i] || 0;
+              const dateLbl = getMonthDateLabel(m);
+              const isPast = m < currentMonthIdx;
+
+              const row = document.createElement('div');
+              row.className = 'glass-card rounded-2xl p-3 space-y-2 bg-slate-900/80 border border-slate-800';
+              row.innerHTML = `
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold text-slate-200">Мес. ${m} · ${dateLbl}</span>
+                  <span id="eqRowVal-${i}" class="font-bold tabular-nums text-purple-300">${fmtMoney(budgetVal)}</span>
+                </div>
+                <div class="flex items-center gap-3">
+                  <input type="range" min="0" max="30000" step="100" value="${budgetVal}" data-eq-slider="${i}" ${isPast ? 'disabled' : ''} ontouchstart="event.stopPropagation()" ontouchmove="event.stopPropagation()" class="w-full accent-purple-500 bg-slate-950 h-2 rounded-lg appearance-none cursor-pointer ${isPast ? 'opacity-40 cursor-default' : ''}" />
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-eq-adjust="${i}" data-eq-delta="-500" ${isPast ? 'disabled' : ''} class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition ${isPast ? 'opacity-45 cursor-default' : ''}">-500</button>
+                    <button type="button" data-eq-adjust="${i}" data-eq-delta="500" ${isPast ? 'disabled' : ''} class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition ${isPast ? 'opacity-45 cursor-default' : ''}">+500</button>
+                  </div>
+                </div>
+              `;
+              monthListEl.appendChild(row);
+            }
+
+            monthListEl.querySelectorAll('[data-eq-slider]').forEach((slider) => {
+              slider.addEventListener('input', (e) => {
+                const i = Number(slider.getAttribute('data-eq-slider'));
+                const val = Number(e.target.value);
+                state.draftBudgets[i] = val;
+                const valEl = document.getElementById(`eqRowVal-${i}`);
+                if (valEl) valEl.textContent = fmtMoney(val);
+
+                if (!state.eqRafPending) {
+                  state.eqRafPending = true;
+                  requestAnimationFrame(() => {
+                    state.eqRafPending = false;
+                    renderEqualizer(true);
+                  });
+                }
+              });
+            });
+
+            monthListEl.querySelectorAll('[data-eq-adjust]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const i = Number(btn.getAttribute('data-eq-adjust'));
+                const delta = Number(btn.getAttribute('data-eq-delta'));
+                const currentVal = state.draftBudgets[i] || 0;
+                const newVal = Math.min(30000, Math.max(0, currentVal + delta));
+                state.draftBudgets[i] = newVal;
+
+                const slider = monthListEl.querySelector(`[data-eq-slider="${i}"]`);
+                if (slider) slider.value = newVal;
+                const valEl = document.getElementById(`eqRowVal-${i}`);
+                if (valEl) valEl.textContent = fmtMoney(newVal);
+
+                renderEqualizer();
+              });
+            });
+          }
+        }
+      }
+
+      // Предотвращаем контекстное меню на треке эквалайзера (iOS Safari)
       track.addEventListener('contextmenu', (e) => e.preventDefault());
 
-      // Hold & Drag логика (опускание до синего столбика = 0 досрочки)
-      track.querySelectorAll('.eq-knob').forEach((knob) => {
-        const idx = Number(knob.getAttribute('data-eq-idx'));
+      // Hold & Drag логика согласно 3 точным правилам
+      if (!track.dataset.eqBound) {
+        track.dataset.eqBound = 'true';
         let holdTimer = null;
-        let activeDrag = false;
-        let startY = 0;
-        let startTotal = 0;
+        let autoIncreaseTimer = null;
+        let lastTouchY = 0;
+        let dragStartY = 0;
+        let dragStartBudget = 0;
 
-        const beginDrag = (clientY) => {
-          activeDrag = true;
-          startY = clientY;
-          const mand = draftModel.mandatorySeries[idx] || 0;
-          const extra = draftModel.extraPlanSeries[idx] || 0;
-          startTotal = mand + extra;
-          knob.classList.add('holding');
-          document.body.style.overflow = 'hidden';
-          const txt = extra <= 0.01 ? '0,00 (без досрочки)' : fmtMoney(startTotal);
-          document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${txt}`;
-        };
-
-        const moveDrag = (clientY) => {
-          if (!activeDrag) return;
-          const dy = startY - clientY;
-          const mand = draftModel.mandatorySeries[idx] || 0;
-          const rawNext = startTotal + (dy / innerHeight) * yCap;
-          if (rawNext <= mand + 40) {
-            state.draftBudgets[idx] = 0;
-            document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: 0,00 (без досрочки)`;
-          } else {
-            const stepped = Math.round(rawNext / 100) * 100;
-            const maxCur = Math.max(30000, ...(state.draftBudgets || []), 10000);
-            const maxLimit = maxCur * 3;
-            const nextBudget = Math.min(maxLimit, Math.max(0, stepped));
-            state.draftBudgets[idx] = nextBudget;
-            document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(nextBudget)}`;
-          }
-          renderEqualizer();
-        };
-
-        const endDrag = () => {
-          clearTimeout(holdTimer);
-          holdTimer = null;
-          if (activeDrag) {
-            activeDrag = false;
-            document.body.style.overflow = '';
-            knob.classList.remove('holding');
+        const stopAutoIncrease = () => {
+          if (autoIncreaseTimer) {
+            clearInterval(autoIncreaseTimer);
+            autoIncreaseTimer = null;
           }
         };
 
-        knob.addEventListener('touchstart', (e) => {
-          const t = e.touches[0];
-          const startTouchX = t.clientX;
-          const startTouchY = t.clientY;
+        const startAutoIncrease = (idx) => {
+          if (autoIncreaseTimer) return;
+          autoIncreaseTimer = setInterval(() => {
+            if (state.activeDragMonth !== idx) {
+              stopAutoIncrease();
+              return;
+            }
+            const currentVal = state.draftBudgets[idx] || 0;
+            const nextVal = Math.min(50000, currentVal + 500);
+            if (nextVal !== currentVal) {
+              state.draftBudgets[idx] = nextVal;
+              document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${fmtMoney(nextVal)}`;
+
+              const mand = draftModel.mandatorySeries[idx] || 0;
+              const extra = Math.max(0, nextVal - mand);
+              const mandPct = Math.min(100, (mand / yCap) * 100);
+              const extraPct = Math.min(100 - mandPct, (extra / yCap) * 100);
+              const knobPct = Math.min(100, (nextVal / yCap) * 100);
+
+              const cols = track.querySelectorAll('.eq-col');
+              const targetCol = cols[idx];
+              if (targetCol) {
+                const barExtra = targetCol.querySelector('.eq-bar-extra');
+                const targetKnob = targetCol.querySelector('.eq-knob');
+                if (barExtra) barExtra.style.height = `${extraPct}%`;
+                if (targetKnob) {
+                  targetKnob.style.bottom = `${knobPct}%`;
+                  targetKnob.classList.toggle('zero-extra', extra <= 0.01);
+                }
+              }
+            }
+            if (nextVal >= 50000) {
+              stopAutoIncrease();
+            }
+          }, 80);
+        };
+
+
+        const onStart = (e) => {
+          const knob = e.target.closest('.eq-knob');
+          if (!knob || knob.classList.contains('pointer-events-none')) return;
+          const idx = Number(knob.getAttribute('data-eq-idx'));
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          lastTouchY = clientY;
 
           holdTimer = setTimeout(() => {
-            beginDrag(t.clientY);
+            state.activeDragMonth = idx;
+            dragStartY = lastTouchY;
+            dragStartBudget = state.draftBudgets[idx] || 0;
+            knob.classList.add('holding');
+            document.body.style.overflow = 'hidden';
+            const txt = dragStartBudget <= 0.01 ? '0,00 (без досрочки)' : fmtMoney(dragStartBudget);
+            document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${txt}`;
           }, 140);
+        };
 
-          const onTouchMove = (ev) => {
-            const curT = ev.touches[0];
-            const dx = Math.abs(curT.clientX - startTouchX);
-            const dy = Math.abs(curT.clientY - startTouchY);
-            if (!activeDrag) {
-              if (dx > 8 || dy > 12) {
-                clearTimeout(holdTimer);
-                holdTimer = null;
-                window.removeEventListener('touchmove', onTouchMove);
-                window.removeEventListener('touchend', onTouchEnd);
-                window.removeEventListener('touchcancel', onTouchEnd);
-              }
-            } else {
-              if (ev.cancelable) ev.preventDefault();
-              moveDrag(curT.clientY);
+        const onMove = (e) => {
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          lastTouchY = clientY;
+          if (state.activeDragMonth === null) return;
+          if (e.cancelable) e.preventDefault();
+          const idx = state.activeDragMonth;
+          const rect = track.getBoundingClientRect();
+
+          if (clientY <= rect.top + 10) {
+            startAutoIncrease(idx);
+          } else {
+            stopAutoIncrease();
+            const deltaY = dragStartY - clientY;
+            const eqYMax = yCap;
+            const trackHeight = rect.height || 184;
+            const rawNext = dragStartBudget + Math.round((deltaY / trackHeight) * eqYMax / 100) * 100;
+            const nextBudget = Math.min(50000, Math.max(0, rawNext));
+
+            state.draftBudgets[idx] = nextBudget;
+            const txt = nextBudget <= 0.01 ? '0,00 (без досрочки)' : fmtMoney(nextBudget);
+            document.getElementById('eqLiveReadout').textContent = `Мес. ${idx + 1}: ${txt}`;
+          }
+
+          const mand = draftModel.mandatorySeries[idx] || 0;
+          const totalBar = state.draftBudgets[idx];
+          const extra = Math.max(0, totalBar - mand);
+          const mandPct = Math.min(100, (mand / yCap) * 100);
+          const extraPct = Math.min(100 - mandPct, (extra / yCap) * 100);
+          const knobPct = Math.min(100, (totalBar / yCap) * 100);
+
+          const cols = track.querySelectorAll('.eq-col');
+          const targetCol = cols[idx];
+          if (targetCol) {
+            const barExtra = targetCol.querySelector('.eq-bar-extra');
+            const targetKnob = targetCol.querySelector('.eq-knob');
+            if (barExtra) barExtra.style.height = `${extraPct}%`;
+            if (targetKnob) {
+              targetKnob.style.bottom = `${knobPct}%`;
+              targetKnob.classList.toggle('zero-extra', extra <= 0.01);
             }
-          };
+          }
+        };
 
-          const onTouchEnd = () => {
-            clearTimeout(holdTimer);
-            holdTimer = null;
-            window.removeEventListener('touchmove', onTouchMove);
-            window.removeEventListener('touchend', onTouchEnd);
-            window.removeEventListener('touchcancel', onTouchEnd);
-            endDrag();
-          };
+        const onEnd = () => {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+          stopAutoIncrease();
+          if (state.activeDragMonth !== null) {
+            state.activeDragMonth = null;
+            document.body.style.overflow = '';
+            track.querySelectorAll('.eq-knob').forEach(k => k.classList.remove('holding'));
+            renderEqualizer(); // Пересчитываем yCap и перерисовываем эквалайзер ровно 1 раз при отпускании
+          }
+        };
 
-          window.addEventListener('touchmove', onTouchMove, { passive: false });
-          window.addEventListener('touchend', onTouchEnd, { passive: true });
-          window.addEventListener('touchcancel', onTouchEnd, { passive: true });
-        }, { passive: true });
+        track.addEventListener('touchstart', onStart, { passive: true });
+        track.addEventListener('touchmove', onMove, { passive: false });
+        track.addEventListener('touchend', onEnd, { passive: true });
+        track.addEventListener('touchcancel', onEnd, { passive: true });
 
-        knob.addEventListener('mousedown', (e) => {
-          e.preventDefault();
-          holdTimer = setTimeout(() => beginDrag(e.clientY), 140);
-          const onMove = (ev) => moveDrag(ev.clientY);
-          const onUp = () => {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
-            endDrag();
-          };
-          window.addEventListener('mousemove', onMove);
-          window.addEventListener('mouseup', onUp);
-        });
-      });
+        track.addEventListener('mousedown', onStart);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onEnd);
+      }
     }
 
     function renderPrepayPlan(model) {
@@ -2240,19 +2823,46 @@
       const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
       const actualModel = buildSchedule(new Array(totalMonths).fill(0));
       const currentMonthIdx = model.currentMonthIdx || 1;
-      const plannedCurrInterest = actualModel.interestByMonth[currentMonthIdx] || 0;
-      const actualCurrInterest = model.actualInterestByMonth[currentMonthIdx] || 0;
-      const isCurrentPaid = actualCurrInterest >= plannedCurrInterest - 1;
-      const canSwitch = isCurrentPaid && currentMonthIdx < totalMonths;
 
-      const displayMonthIdx = canSwitch ? currentMonthIdx + 1 : currentMonthIdx;
-      const displayInterest = canSwitch
-        ? (actualModel.interestByMonth[displayMonthIdx] || 0)
-        : Math.max(0, plannedCurrInterest - actualCurrInterest);
-      const displayMandatory = canSwitch
-        ? (actualModel.mandatoryPayByMonth[displayMonthIdx] || 0)
-        : (actualModel.mandatoryPayByMonth[currentMonthIdx] || actualModel.nextMandatory);
+      let areAllUpToCurrentPaid = true;
+      if (totalMonths > 0) {
+        for (let m = 1; m <= Math.min(totalMonths, currentMonthIdx); m++) {
+          const pI = actualModel.interestByMonth[m] || 0;
+          const aI = model.actualInterestByMonth[m] || 0;
+          if (pI > 0 && aI < pI - 1) {
+            areAllUpToCurrentPaid = false;
+            break;
+          }
+        }
+      }
+
+      let displayMonthIdx = 1;
+      let foundUnpaid = false;
+      if (totalMonths > 0) {
+        for (let m = 1; m <= totalMonths; m++) {
+          const pI = actualModel.interestByMonth[m] || 0;
+          const aI = model.actualInterestByMonth[m] || 0;
+          if (pI > 0 && aI < pI - 1) {
+            displayMonthIdx = m;
+            foundUnpaid = true;
+            break;
+          }
+        }
+      }
+
+      if (!foundUnpaid) {
+        displayMonthIdx = Math.min(totalMonths, Math.max(1, currentMonthIdx + 1));
+      }
+
+      const plannedDisplayInterest = actualModel.interestByMonth[displayMonthIdx] || 0;
+      const actualDisplayInterest = model.actualInterestByMonth[displayMonthIdx] || 0;
+      const displayInterest = areAllUpToCurrentPaid && !foundUnpaid
+        ? plannedDisplayInterest
+        : Math.max(0, plannedDisplayInterest - actualDisplayInterest);
+
+      const displayMandatory = actualModel.mandatoryPayByMonth[displayMonthIdx] || actualModel.nextMandatory;
       const displayPeriod = getRatePeriodForMonth(displayMonthIdx);
+      const canSwitch = areAllUpToCurrentPaid && !foundUnpaid && currentMonthIdx < totalMonths;
 
       document.getElementById('nextDueDate').textContent = state.terms.totalMonths > 0
         ? `мес. ${displayMonthIdx} (${getMonthDateLabel(displayMonthIdx)})`
@@ -2285,6 +2895,8 @@
 
       renderPrepayPlan(model);
       renderPeriodImpact(model);
+      renderWhatIf(model);
+      renderScenarios();
       renderEqualizer();
       renderMainChart(model);
       renderHistory(model.sortedOps);
@@ -2321,6 +2933,15 @@
     function loadGistFields() {
       document.getElementById('gistTokenInput').value = localStorage.getItem(STORAGE_KEYS.gistToken) || '';
       document.getElementById('gistIdInput').value = localStorage.getItem(STORAGE_KEYS.gistId) || '';
+      const tgl = document.getElementById('gistAutoSyncToggle');
+      if (tgl) tgl.checked = localStorage.getItem(STORAGE_KEYS.gistAutoPaused) !== '1';
+    }
+
+    function formatGistHttpError(status, message) {
+      if (status === 401) return 'Токен недействителен или истёк (401)';
+      if (status === 403) return 'Нет прав доступа gist или превышен лимит запросов (403)';
+      if (status === 404) return 'Gist с таким ID не найден (404)';
+      return message || `HTTP ${status}`;
     }
 
     async function saveToGist(isAuto = false) {
@@ -2341,6 +2962,33 @@
       };
 
       try {
+        if (!navigator.onLine) {
+          throw new Error('Нет подключения к интернету (офлайн)');
+        }
+        // Проверка конфликта ревизии перед перезаписью существующего Gist
+        if (gistId) {
+          const checkRes = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/vnd.github+json'
+            }
+          });
+          if (checkRes.ok) {
+            const checkData = await checkRes.json();
+            const remoteTs = checkData.updated_at || '';
+            const lastKnownTs = localStorage.getItem(STORAGE_KEYS.gistRemoteUpdatedAt) || '';
+            if (remoteTs && lastKnownTs && remoteTs !== lastKnownTs) {
+              const proceed = confirm(
+                `Внимание: Gist был обновлён на другом устройстве (${new Date(remoteTs).toLocaleString('ru-RU')}).\nПерезаписать облачную версию текущими локальными данными?`
+              );
+              if (!proceed) {
+                setCloudStatus('local', 'Сохранение отменено', 'Облачная версия новее');
+                return;
+              }
+            }
+          }
+        }
+
         const url = gistId ? `https://api.github.com/gists/${encodeURIComponent(gistId)}` : 'https://api.github.com/gists';
         const res = await fetch(url, {
           method: gistId ? 'PATCH' : 'POST',
@@ -2352,14 +3000,17 @@
           body: JSON.stringify(body)
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+        if (!res.ok) throw new Error(formatGistHttpError(res.status, data.message));
 
         gistId = data.id;
         localStorage.setItem(STORAGE_KEYS.gistId, gistId);
+        if (data.updated_at) {
+          localStorage.setItem(STORAGE_KEYS.gistRemoteUpdatedAt, data.updated_at);
+        }
         const idInput = document.getElementById('gistIdInput');
         if (idInput) idInput.value = gistId;
         setCloudStatus('ok', 'Синхронизировано', `Gist ${gistId.slice(0, 8)}...`);
-        if (!isAuto) showToast('Все данные сохранены в Gist');
+        if (!isAuto) showToast('Все данные и сценарии сохранены в Gist');
       } catch (err) {
         setCloudStatus('error', 'Ошибка Gist', err.message || 'Не удалось сохранить');
         if (!isAuto) showToast(`Gist: ${err.message}`, true);
@@ -2391,17 +3042,41 @@
         if (!file || !file.content) throw new Error('В Gist не найден JSON-файл');
 
         const parsed = JSON.parse(file.content);
+        const remoteOps = Array.isArray(parsed.operations) ? parsed.operations : [];
+        const remotePlan = normalizePlan(parsed.prepayPlan);
+        const remoteScenarios = Array.isArray(parsed.scenarios) ? parsed.scenarios : [];
+        const remoteUpdated = parsed.updatedAt ? new Date(parsed.updatedAt).toLocaleString('ru-RU') : 'неизвестно';
+
+        const ok = confirm(
+          `Загрузить данные из GitHub Gist?\n\n` +
+          `В облаке (обновлено: ${remoteUpdated}):\n` +
+          `• Операций: ${remoteOps.length} (локально: ${state.ops.length})\n` +
+          `• Правил плана: ${remotePlan.length} (локально: ${state.prepayPlan.length})\n` +
+          `• Сценариев: ${remoteScenarios.length} (локально: ${getSavedScenarios().length})\n\n` +
+          `Локальные данные будут заменены.`
+        );
+        if (!ok) {
+          setCloudStatus('local', 'Загрузка отменена', 'Локальные данные сохранены');
+          return;
+        }
+
         state.terms = normalizeTerms(parsed.terms);
-        state.ops = Array.isArray(parsed.operations) ? parsed.operations : [];
-        state.prepayPlan = normalizePlan(parsed.prepayPlan);
+        state.ops = remoteOps;
+        state.prepayPlan = remotePlan;
         state.updatedAt = parsed.updatedAt || new Date().toISOString();
         state.draftBudgets = [];
+        if (remoteScenarios.length > 0) {
+          localStorage.setItem(STORAGE_KEYS.scenarios, JSON.stringify(remoteScenarios.slice(0, 12)));
+        }
+        if (data.updated_at) {
+          localStorage.setItem(STORAGE_KEYS.gistRemoteUpdatedAt, data.updated_at);
+        }
 
         saveLocalAndScheduleGist(true);
         renderTermsForm();
         refreshAll();
         setCloudStatus('ok', 'Синхронизировано', `Загружено из ${gistId.slice(0, 8)}...`);
-        showToast('Загружены условия, история и план из Gist');
+        showToast('Загружены условия, история, план и сценарии из Gist');
       } catch (err) {
         setCloudStatus('error', 'Ошибка Gist', err.message || 'Не удалось загрузить');
         showToast(`Gist: ${err.message}`, true);
@@ -2502,6 +3177,8 @@
       document.querySelectorAll('.eq-range-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.eqRange = btn.getAttribute('data-eq-range');
+          const scrollEl = document.querySelector('#equalizerPanel .eq-scroll');
+          if (scrollEl) scrollEl.scrollLeft = 0;
           document.querySelectorAll('.eq-range-btn').forEach((b) => {
             const active = b === btn;
             b.className = active
@@ -2512,12 +3189,38 @@
         });
       });
 
+      document.querySelectorAll('.eq-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.eqMode = btn.getAttribute('data-eq-mode');
+          renderEqualizer();
+        });
+      });
+
       document.getElementById('btnToggleEqualizer').addEventListener('click', () => {
         state.eqOpen = !state.eqOpen;
         if (state.eqOpen && state.terms.totalMonths > 0) {
           state.draftBudgets = planToMonthlyBudgets(state.terms.totalMonths, state.prepayPlan);
+          if (!state.eqPeriods || state.eqPeriods.length === 0) {
+            const currentMonthIdx = getCurrentMonthIdx();
+            const totalMonths = Math.max(0, state.terms.totalMonths || 0);
+            const fromM = Math.max(1, currentMonthIdx);
+            const toM = Math.min(totalMonths, fromM + 11);
+            const defaultAmt = state.draftBudgets[fromM - 1] || 0;
+            state.eqPeriods = [{
+              id: `p-${Date.now()}`,
+              from: fromM,
+              to: toM,
+              amount: defaultAmt
+            }];
+          }
         }
         renderEqualizer();
+        if (state.eqOpen) {
+          const toggleBtn = document.getElementById('btnToggleEqualizer');
+          if (toggleBtn) {
+            toggleBtn.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
       });
 
       document.getElementById('btnResetDraft').addEventListener('click', () => {
@@ -2599,6 +3302,33 @@
         showToast('Условия кредита сохранены');
       });
 
+      const wiAmt = document.getElementById('whatIfAmount');
+      const wiMonth = document.getElementById('whatIfMonth');
+      if (wiAmt) wiAmt.addEventListener('input', () => renderWhatIf(buildSchedule(null)));
+      if (wiMonth) wiMonth.addEventListener('input', () => renderWhatIf(buildSchedule(null)));
+
+      const btnSaveSc = document.getElementById('btnSaveScenario');
+      if (btnSaveSc) {
+        btnSaveSc.addEventListener('click', () => {
+          const inp = document.getElementById('scenarioNameInput');
+          const name = (inp?.value || '').trim() || `Сценарий ${new Date().toLocaleDateString('ru-RU')}`;
+          const list = getSavedScenarios();
+          const model = buildSchedule(null);
+          list.unshift({
+            id: `sc-${Date.now()}`,
+            name,
+            createdAt: new Date().toISOString(),
+            plan: JSON.parse(JSON.stringify(state.prepayPlan)),
+            closeMonth: model.closeMonth,
+            intPlanTotal: model.intPlanTotal
+          });
+          localStorage.setItem(STORAGE_KEYS.scenarios, JSON.stringify(list.slice(0, 12)));
+          if (inp) inp.value = '';
+          renderScenarios();
+          showToast(`Сценарий «${name}» сохранён`);
+        });
+      }
+
       document.getElementById('historySearch').addEventListener('input', refreshAll);
       document.getElementById('historyFilter').addEventListener('change', refreshAll);
 
@@ -2644,6 +3374,18 @@
       document.getElementById('cloudModal').addEventListener('click', (e) => {
         if (e.target.id === 'cloudModal') closeSheet('cloudModal', 'cloudSheet');
       });
+      const autoTgl = document.getElementById('gistAutoSyncToggle');
+      if (autoTgl) {
+        autoTgl.addEventListener('change', () => {
+          localStorage.setItem(STORAGE_KEYS.gistAutoPaused, autoTgl.checked ? '0' : '1');
+          if (autoTgl.checked) {
+            setCloudStatus('ok', 'GitHub Gist подключён', 'Автосохранение активно');
+          } else {
+            clearTimeout(state.gistTimer);
+            setCloudStatus('local', 'GitHub Gist · На паузе', 'Автосохранение отключено вручную');
+          }
+        });
+      }
       document.getElementById('btnGistPush').addEventListener('click', () => saveToGist(false));
       document.getElementById('btnGistPull').addEventListener('click', loadFromGist);
       document.getElementById('btnClearGist').addEventListener('click', () => {
@@ -2673,7 +3415,106 @@
       });
     }
 
+
+    function getSavedScenarios() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.scenarios);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function renderScenarios() {
+      const listEl = document.getElementById('scenariosList');
+      if (!listEl) return;
+      const scenarios = getSavedScenarios();
+      if (scenarios.length === 0) {
+        listEl.innerHTML = '<p class="text-xs text-slate-500 text-center py-2">Пока нет сохранённых сценариев.</p>';
+        return;
+      }
+      listEl.innerHTML = scenarios.map((sc) => `
+        <div class="rounded-2xl bg-slate-900/85 border border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(sc.name)}</p>
+            <p class="text-[10px] text-slate-400 tabular-nums mt-0.5">
+              Закрытие: ${sc.closeMonth ? `${sc.closeMonth}-й мес.` : '—'} · Проценты: ${fmtMoney(sc.intPlanTotal || 0)}
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-sc-load="${sc.id}" class="rounded-lg px-2.5 py-1 text-[10px] font-semibold bg-emerald-600/90 hover:bg-emerald-500 text-white transition">Применить</button>
+            <button type="button" data-sc-del="${sc.id}" class="w-6 h-6 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] flex items-center justify-center transition">✕</button>
+          </div>
+        </div>
+      `).join('');
+
+      listEl.querySelectorAll('[data-sc-load]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-sc-load');
+          const sc = getSavedScenarios().find(x => x.id === id);
+          if (!sc) return;
+          state.prepayPlan = normalizePlan(sc.plan);
+          state.draftBudgets = [];
+          saveLocalAndScheduleGist();
+          refreshAll();
+          showToast(`Загружен сценарий «${sc.name}»`);
+        });
+      });
+
+      listEl.querySelectorAll('[data-sc-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-sc-del');
+          const next = getSavedScenarios().filter(x => x.id !== id);
+          localStorage.setItem(STORAGE_KEYS.scenarios, JSON.stringify(next));
+          renderScenarios();
+        });
+      });
+    }
+
+    function renderWhatIf(baseModel) {
+      const amtEl = document.getElementById('whatIfAmount');
+      const mEl = document.getElementById('whatIfMonth');
+      const intOut = document.getElementById('whatIfSavedInt');
+      const moOut = document.getElementById('whatIfSavedMonths');
+      if (!amtEl || !mEl || !intOut || !moOut) return;
+
+      const totalMonths = Math.max(0, Number(state.terms.totalMonths) || 0);
+      const amount = Math.max(0, Number(amtEl.value) || 0);
+      const targetM = Math.max(1, Math.min(Math.max(1, totalMonths), parseInt(mEl.value, 10) || 1));
+
+      if (totalMonths === 0 || amount <= 0) {
+        intOut.textContent = '—';
+        moOut.textContent = '—';
+        return;
+      }
+
+      const simBudgets = [...baseModel.budgets];
+      const baseMand = baseModel.mandatorySeries[targetM - 1] || 0;
+      const baseExtra = baseModel.extraPlanSeries[targetM - 1] || 0;
+      simBudgets[targetM - 1] = Math.max(simBudgets[targetM - 1] || 0, baseMand + baseExtra) + amount;
+
+      const simModel = buildSchedule(simBudgets);
+      const savedInt = Math.max(0, baseModel.intPlanTotal - simModel.intPlanTotal);
+      intOut.textContent = fmtMoney(savedInt);
+
+      if (baseModel.closeMonth && simModel.closeMonth) {
+        const diffM = baseModel.closeMonth - simModel.closeMonth;
+        moOut.textContent = diffM > 0 ? `-${diffM} мес.` : 'Без изменений';
+      } else {
+        moOut.textContent = '—';
+      }
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
+      applyTheme();
+      document.querySelectorAll('.theme-pref-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pref = btn.getAttribute('data-theme-pref');
+          localStorage.setItem(STORAGE_KEYS.themePref, pref);
+          applyTheme(pref);
+        });
+      });
       loadState();
       bindEvents();
       renderTermsForm();
